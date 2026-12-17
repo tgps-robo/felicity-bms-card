@@ -71,6 +71,74 @@ normal.remove();
  await new Promise(resolve=>setTimeout(resolve,60));
  checkWidth("editor constrained",card,492,600);
  view.remove();
- result.textContent=JSON.stringify({cases:30,failures:checks});
-})().catch(error=>{result.textContent=JSON.stringify({cases:30,failures:[String(error)]});});
+
+ // Match the live December 2026 HA Sections DOM (including its heading).
+ function makeGrid(container) {
+   const section=document.createElement("hui-section");
+   const grid=document.createElement("hui-grid-section");
+   section.append(grid);container.append(section);
+   const sr=grid.attachShadow({mode:"open"});
+   sr.innerHTML='<style>:host{display:block;width:100%}ha-sortable{display:block}.container{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px}.card{grid-column:span 6}.full-width{grid-column:1/-1}hui-card{display:contents}</style><ha-sortable><div class="container"><div class="card full-width"><hui-card><hui-heading-card>Heading</hui-heading-card></hui-card></div><div class="card full-width"><hui-card></hui-card></div></div></ha-sortable>';
+   const card=document.createElement("felicity-bms-card");
+   sr.querySelector(".card:last-child hui-card").append(card);
+   return {card,grid:sr.querySelector(".container"),row:sr.querySelector(".card:last-child")};
+ }
+ const sections=document.createElement("hui-sections-view");
+ sections.style.cssText="display:block;width:1654px";
+ const ss=sections.attachShadow({mode:"open"});
+ ss.innerHTML='<style>.wrapper{max-width:564px;margin:auto}.content{margin:0 32px;display:grid}.section{min-width:0}</style><div class="wrapper"><div class="container"><ha-sortable><div class="content"><div class="section"><div class="section-container"></div></div></div></ha-sortable></div></div>';
+ root.append(sections);
+ const panel=makeGrid(ss.querySelector(".section-container"));
+ panel.card.setConfig({width:800,cell_bars:true});panel.card.hass={states,language:"uk"};
+ checkWidth("sections 800 with heading",panel.card,800,827);
+ panel.card.setConfig({width:1900,cell_bars:true});checkWidth("sections 1900 clipped to view",panel.card,1638,827);
+ panel.card.setConfig({width:350});checkWidth("sections 350",panel.card,350,827);
+ panel.card.setConfig({width:1900});
+ sections.style.width="700px";await new Promise(r=>setTimeout(r,60));
+ checkWidth("sections resize narrow",panel.card,684,350);
+ sections.style.width="1654px";await new Promise(r=>setTimeout(r,60));
+ checkWidth("sections resize wide",panel.card,1638,827);
+ const otherSection=document.createElement("div");otherSection.className="section";otherSection.textContent="Other section";ss.querySelector(".content").append(otherSection);
+ await new Promise(r=>setTimeout(r,60));checkWidth("other section prevents overflow",panel.card,500,827);
+ otherSection.remove();await new Promise(r=>setTimeout(r,60));checkWidth("section removed",panel.card,1638,827);
+ const otherCard=document.createElement("div");otherCard.className="card";otherCard.textContent="Other card";panel.grid.append(otherCard);
+ await new Promise(r=>setTimeout(r,60));checkWidth("other non-full-width card prevents overflow",panel.card,500,827);
+ otherCard.remove();await new Promise(r=>setTimeout(r,60));checkWidth("other card removed",panel.card,1638,827);
+ panel.grid.classList.add("edit-mode");await new Promise(r=>setTimeout(r,60));checkWidth("edit mode safe",panel.card,500,827);
+ panel.grid.classList.remove("edit-mode");
+ panel.card.setConfig({width:"auto"});checkWidth("sections automatic",panel.card,500,827);
+ sections.remove();
+
+ // Actual edit dialog includes a 460 px grid preview. A genuine input
+ // event must update both YAML and the layout immediately (no blur).
+ const dialog=document.createElement("hui-dialog-edit-card");
+ dialog.style.cssText="display:block;width:460px";
+ root.append(dialog);
+ const preview=makeGrid(dialog);
+ preview.card.hass={states,language:"uk"};
+ const editor=document.createElement("felicity-bms-card-editor");
+ dialog.append(editor);editor.hass={states,language:"uk"};
+ let config={width:350,cell_bars:true};
+ editor.setConfig(config);preview.card.setConfig(config);
+ editor.addEventListener("config-changed",e=>{config=e.detail.config;editor.setConfig(config);preview.card.setConfig(config);});
+ checkWidth("preview small",preview.card,350,230);
+ const range=editor.shadowRoot.querySelector('input[type="range"]');
+ function slide(value) {range.value=String(value);range.dispatchEvent(new Event("input",{bubbles:true,composed:true}));}
+ slide(400);checkWidth("slider changes preview without blur",preview.card,400,230);
+ if (config.width!==400) checks.push("width not saved on slider input");
+ slide(800);checkWidth("preview 800 scaled to 460",preview.card,460,230);
+ const inner=preview.card.shadowRoot.querySelector("ha-card");
+ const pack=preview.card.shadowRoot.querySelector(".pack");
+ const width800=parseFloat(getComputedStyle(inner).width), pack800=parseFloat(getComputedStyle(pack).width);
+ slide(1900);checkWidth("preview 1900 scaled to 460",preview.card,460,230);
+ const width1900=parseFloat(getComputedStyle(preview.card.shadowRoot.querySelector("ha-card")).width);
+ const pack1900=parseFloat(getComputedStyle(preview.card.shadowRoot.querySelector(".pack")).width);
+ if (width800!==800||width1900!==1900||pack1900<=pack800||!preview.card.hasAttribute("data-felicity-scaled")||config.width!==1900)
+   checks.push({label:"wide preview layout actually reflows",width800,width1900,pack800,pack1900,config});
+ const auto=editor.shadowRoot.querySelector('input[name="width_auto"]');auto.click();
+ checkWidth("preview automatic restored",preview.card,460,230);
+ if ("width" in config||preview.card.hasAttribute("data-felicity-scaled")) checks.push("automatic did not clear width");
+ dialog.remove();
+ result.textContent=JSON.stringify({cases:46,failures:checks});
+})().catch(error=>{result.textContent=JSON.stringify({cases:46,failures:[String(error)]});});
 </script>

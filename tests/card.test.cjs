@@ -21,9 +21,10 @@ class TestRoot {
   }
   get innerHTML() { return this.html; }
   edit(name,value,event="input") {
-    const target=this.inputs.find(i=>i.name===name && (["text","number"].includes(i.type) || i.value===value));
+    const target=this.inputs.find(i=>i.name===name && (["text","range","checkbox"].includes(i.type) || i.value===value));
     assert.ok(target,"Expected input "+name+" "+value);
-    target.value=value;
+    if(target.type==="checkbox") target.checked=value==="true";
+    else target.value=value;
     this.listeners[event]({target});
   }
 }
@@ -66,7 +67,7 @@ function makeEditor(config={}) {
 test("version remains in the header without the provisional footer",()=>{
   for(const lang of ["ru","uk","en"]) {
     const html=render({}, {title:"My BMS"},lang).shadowRoot.innerHTML;
-    assert.match(html,/<header><h2>My BMS<\/h2><span class="version">v1\.0\.10-alpha\.3<\/span><\/header>/);
+    assert.match(html,/<header><h2>My BMS<\/h2><span class="version">v1\.0\.10-alpha\.4<\/span><\/header>/);
     assert.doesNotMatch(html,/class="note"|provisional|попередні|предварительные/);
   }
 });
@@ -358,20 +359,33 @@ test("finds each current entity by registry device, including renamed entities a
   card.hass={states,entities};
   assert.match(card.shadowRoot.innerHTML,/Battery 1.*class="current"[^>]*>—</s);
 });
-test("width editor saves valid pixel values, clears to automatic, and rejects invalid input",()=>{
-  const {root,changes}=makeEditor({width:800});
+test("width editor uses a real slider and sends every valid input immediately",()=>{
+  const {root,changes,editor}=makeEditor({width:800});
   assert.match(root.innerHTML,/Ширина карточки/);
+  assert.match(root.innerHTML,/type="range" name="width"/);
+  assert.doesNotMatch(root.innerHTML,/type="number" name="width"/);
   assert.equal(root.inputs.find(i=>i.name==="width").value,"800");
-  root.edit("width","12","input");
-  assert.equal(changes.length,0);
-  root.edit("width","1200","change");
+  root.edit("width","1200");
   assert.equal(changes.at(-1).width,1200);
-  root.edit("width","2001","change");
-  assert.equal(changes.length,1);
+  assert.equal(root.getElementById("width-value").textContent,"1200 px");
+  root.edit("width","1500");
+  assert.equal(changes.at(-1).width,1500);
+  root.edit("width","2001");
+  assert.equal(changes.length,2);
   assert.equal(root.getElementById("width-error").hidden,false);
-  root.edit("width","","change");
+  root.edit("width","1900");
   assert.equal(root.getElementById("width-error").hidden,true);
+  root.edit("width_auto","true");
   assert.ok(!("width" in changes.at(-1)));
+  assert.equal(root.getElementById("width-value").textContent,"Автоматически");
+  editor.hass={language:"ru"};
+  assert.equal(root.inputs.find(i=>i.name==="width").value,"1900");
+  root.edit("width_auto","false");
+  assert.equal(changes.at(-1).width,1900);
+  root.edit("width_auto","true");
+  root.edit("width","700");
+  assert.equal(changes.at(-1).width,700);
+  assert.equal(root.inputs.find(i=>i.name==="width_auto").checked,false);
 });
 test("width validates YAML and preserves the automatic default",()=>{
   for(const width of [undefined,null,"auto","",300,"800",2000]) {
@@ -394,6 +408,6 @@ test("real Chromium: both layouts, five card widths and responsive width setting
   const match=result.stdout.match(/<pre id="result">([^<]*)<\/pre>/);
   assert.ok(match?.[1],"Browser did not produce layout results");
   const summary=JSON.parse(match[1]);
-  assert.equal(summary.cases,30);
+  assert.equal(summary.cases,46);
   assert.deepEqual(summary.failures,[]);
 });
