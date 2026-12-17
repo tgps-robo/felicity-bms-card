@@ -219,6 +219,8 @@
       this._widthResize?.disconnect();
       this._widthMutation?.disconnect();
       this._widthResize = this._widthMutation = null;
+      if (this._widthWindow) window.removeEventListener("resize",this._widthWindow);
+      this._widthWindow = null;
       this.style?.removeProperty("--felicity-available-width");
     }
 
@@ -253,6 +255,11 @@
       this._widthResize.observe(columns);
       this._widthMutation = new MutationObserver(update);
       this._widthMutation.observe(columns,{childList:true,subtree:true,attributes:true,attributeFilter:["hidden","class"]});
+      // Direct changes to view sizing and viewport resizes can precede the
+      // next ResizeObserver delivery (including when a background tab resumes).
+      this._widthMutation.observe(columns.getRootNode().host,{attributes:true,attributeFilter:["style","class","hidden"]});
+      this._widthWindow = update;
+      window.addEventListener("resize",update);
     }
 
     static getConfigElement() { return document.createElement(TAG+"-editor"); }
