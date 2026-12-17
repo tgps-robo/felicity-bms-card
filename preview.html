@@ -2,7 +2,7 @@
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Felicity BMS Card · Пример</title>
 <style>
- body{background:#f4f6f8;color:#202831;font:14px/1.4 'Segoe UI',sans-serif;margin:16px auto;padding:0 10px;max-width:780px}
+ body{background:#f4f6f8;color:var(--primary-text-color);font:14px/1.4 'Segoe UI',sans-serif;margin:20px auto;padding:0 14px;max-width:1200px}
  :root{--primary-text-color:#202831;--secondary-text-color:#52616c;--card-background-color:#fff;
    --secondary-background-color:#eff2f4;--divider-color:#dce2e4;--success-color:#2a9d73;--error-color:#d14d4d;}
  body.dark{background:#111418;--primary-text-color:#e8ebee;--secondary-text-color:#9aa4af;--card-background-color:#1b1f24;
@@ -11,7 +11,11 @@
  body.dark p,body.dark fieldset strong{color:#9aa4af}
  body.dark label{background:#23282e;border-color:#3a4149;color:#cfd6dd}
  body.dark label:has(input:checked){background:#12352c;border-color:#2e6b58;color:#8fd3bd}
- felicity-bms-card{background:var(--card-background-color);border-radius:17px;box-shadow:0 1px 5px #1b263326}
+ main{display:grid;grid-template-columns:minmax(310px,1fr) minmax(0,2.15fr);align-items:start;gap:18px}
+ aside,felicity-bms-card{background:var(--card-background-color);border-radius:17px;box-shadow:0 1px 5px #1b263326;min-width:0}
+ aside{padding:18px}
+ h1{font-size:19px;margin:0 0 18px}
+ @media(max-width:1000px){main{grid-template-columns:minmax(0,1fr)}body{max-width:780px}}
  p{color:#52616c;font-size:13px;text-align:center}
  fieldset{border:0;padding:0;margin:14px auto 18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center}
  label{display:inline-flex;align-items:center;gap:6px;background:white;border:1px solid #ccd6df;border-radius:9px;padding:8px 12px;cursor:pointer}
@@ -24,16 +28,10 @@
  <label><input type="checkbox" id="b" checked>Аккумулятор 2</label>
  <label><input type="checkbox" id="dark">Тёмная тема</label>
 </fieldset>
-<fieldset aria-label="Настройки карточки">
- <strong>Карточка</strong>
- <label>Раскладка: <input type="radio" name="layout" value="horizontal" checked>горизонтально</label>
- <label><input type="radio" name="layout" value="vertical">вертикально</label>
- <label>Столбцы ячеек: <input type="radio" name="columns" value="4" checked>4</label>
- <label><input type="radio" name="columns" value="2">2</label>
- <label><input type="radio" name="columns" value="1">1</label>
- <label><input type="checkbox" id="bars">Столбцы напряжения (cell_bars)</label>
-</fieldset>
-<felicity-bms-card></felicity-bms-card>
+<main>
+  <aside><h1>Настройки карточки</h1></aside>
+  <felicity-bms-card></felicity-bms-card>
+</main>
 <p>Пример с вымышленными серийными номерами и тестовыми показаниями. Настройки применяются сразу.</p>
 <script src="dist/felicity-bms-card.js"></script>
 <script>
@@ -47,17 +45,24 @@ const demo={language:'ru',config:{time_zone:'Europe/Kyiv'},states:{
   'sensor.b':pack(2,'001234567890123402',14,95,[3.310,3.315,3.311,3.318,3.307,3.313,3.314,3.312],[20.1,20.3,20.2,20])
 }};
 const inputs=['a','b'].map(id=>document.getElementById(id));
-const bars=document.getElementById('bars');
 const dark=document.getElementById('dark');
-function value(name){ return document.querySelector('input[name="'+name+'"]:checked').value; }
+const editor=card.constructor.getConfigElement();
+document.querySelector('aside').append(editor);
+let config={type:'custom:felicity-bms-card'};
+editor.setConfig(config);
+editor.addEventListener('config-changed',event=>{
+  config=event.detail.config;
+  editor.setConfig(config);
+  refresh();
+});
 function refresh(){
   const states={};
   for (const input of inputs) {
     const key='sensor.'+input.id;
     if(input.checked) states[key]=demo.states[key];
   }
-  card.setConfig({type:'custom:felicity-bms-card',layout:value('layout'),columns:Number(value('columns')),cell_bars:bars.checked});
-  card.hass={...demo,states};
+  card.setConfig(config);
+  editor.hass=card.hass={...demo,states};
   card.shadowRoot.querySelector('ha-card').style.display='block';
 }
 document.querySelectorAll('input').forEach(input=>{

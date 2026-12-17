@@ -5,8 +5,32 @@ const vm = require("node:vm");
 const path = require("node:path");
 const code = fs.readFileSync(path.join(__dirname,"../dist/felicity-bms-card.js"),"utf8");
 const registry = new Map();
+class TestRoot {
+  listeners = {};
+  fields = new Map();
+  addEventListener(name,handler) { this.listeners[name]=handler; }
+  getElementById(id) {
+    if (!this.fields.has(id)) this.fields.set(id,{});
+    return this.fields.get(id);
+  }
+  querySelectorAll() { return this.inputs; }
+  set innerHTML(html) {
+    this.html=html;
+    this.inputs=Array.from(html.matchAll(/<input type="(\w+)" name="(\w+)"(?: value="([^"]*)")?/g),
+      ([,type,name,value])=>({type,name,value:value||""}));
+  }
+  get innerHTML() { return this.html; }
+  edit(name,value,event="input") {
+    const target=this.inputs.find(i=>i.name===name && (i.type==="text" || i.value===value));
+    assert.ok(target,"Expected input "+name+" "+value);
+    target.value=value;
+    this.listeners[event]({target});
+  }
+}
 const context = vm.createContext({
-  HTMLElement: class { attachShadow() { this.shadowRoot = {}; } },
+  HTMLElement: class extends EventTarget { attachShadow() { this.shadowRoot = new TestRoot(); } },
+  CustomEvent,
+  document:{createElement:tag=>new (registry.get(tag))()},
   customElements: {get:tag=>registry.get(tag), define:(tag,klass)=>registry.set(tag,klass)},
   window: {},
 });
@@ -26,6 +50,72 @@ function render(states,config={},locale="en") {
   card.hass = {states,locale:{language:locale},config:{time_zone:"Europe/Kyiv"}};
   return card;
 }
+function makeEditor(config={}) {
+  const editor=Card.getConfigElement();
+  const changes=[];
+  editor.addEventListener("config-changed",event=>{
+    assert.equal(event.bubbles,true);
+    assert.equal(event.composed,true);
+    changes.push(event.detail.config);
+    editor.setConfig(event.detail.config);
+  });
+  editor.setConfig({type:"custom:felicity-bms-card",...config});
+  editor.hass={language:"ru",states:{"sensor.a":battery(1),"sensor.b":battery(2),"sensor.other":{state:"8"}}};
+  return {editor,root:editor.shadowRoot,changes};
+}
+test("version remains in the header without the provisional footer",()=>{
+  for(const lang of ["ru","uk","en"]) {
+    const html=render({}, {title:"My BMS"},lang).shadowRoot.innerHTML;
+    assert.match(html,/<header><h2>My BMS<\/h2><span class="version">v1\.0\.10-alpha\.1<\/span><\/header>/);
+    assert.doesNotMatch(html,/class="note"|provisional|попередні|предварительные/);
+  }
+});
+test("visual editor preserves YAML, numeric columns, original grid choice and localized labels",()=>{
+  const {editor,root,changes}=makeEditor({columns:"2",cell_bars:"yes",extra:{keep:true}});
+  assert.match(root.innerHTML,/Заголовок карточки/);
+  assert.equal(root.getElementById("columns").hidden,true);
+  assert.equal(changes.length,0);
+  root.edit("title","My <BMS>");
+  root.edit("layout","vertical");
+  root.edit("cell_bars","false");
+  assert.equal(root.getElementById("columns").hidden,false);
+  assert.equal(root.inputs.find(i=>i.name==="columns" && i.checked).value,"2");
+  root.edit("columns","1");
+  const config=changes.at(-1);
+  assert.deepEqual({...config},{type:"custom:felicity-bms-card",title:"My <BMS>",columns:1,
+    layout:"vertical",cell_bars:false,extra:{keep:true}});
+  assert.match(render({},config).shadowRoot.innerHTML,/My &lt;BMS&gt;.*grid vertical.*--case-cols:1/s);
+  editor.hass={language:"uk"};
+  assert.match(root.innerHTML,/Заголовок картки/);
+  assert.equal(root.inputs.find(i=>i.name==="title").value,"My <BMS>");
+  root.edit("title","");
+  assert.ok(!("title" in changes.at(-1)));
+});
+test("manual selection sends only complete distinct pairs, then clears both IDs in automatic mode",()=>{
+  const {editor,root,changes}=makeEditor();
+  assert.equal(root.getElementById("sensors").hidden,true);
+  root.edit("source","manual");
+  const choices=root.getElementById("polls").innerHTML;
+  assert.match(choices,/sensor\.a.*sensor\.b/);
+  assert.doesNotMatch(choices,/sensor\.other/);
+  root.edit("battery_1","sensor.b");
+  root.edit("battery_2","sensor.b");
+  assert.equal(root.getElementById("error").hidden,false);
+  root.edit("battery_2","sensor.other");
+  assert.equal(changes.length,0);
+  root.edit("battery_2","sensor.a");
+  assert.equal(changes.length,1);
+  assert.equal(root.getElementById("error").hidden,true);
+  assert.deepEqual({...changes[0]},{type:"custom:felicity-bms-card",battery_1:"sensor.b",battery_2:"sensor.a"});
+  editor.hass={states:{}};
+  root.edit("battery_1","sensor.offline");
+  assert.equal(changes.length,1);
+  root.edit("battery_1","sensor.offline","change");
+  assert.equal(changes[1].battery_1,"sensor.offline");
+  root.edit("source","auto");
+  assert.deepEqual({...changes.at(-1)},{type:"custom:felicity-bms-card"});
+  assert.equal(root.getElementById("sensors").hidden,true);
+});
 test("auto discovery, 16 cells, 8 temperatures and precise voltage",()=>{
   const card = render({"sensor.b":battery(2),"sensor.a":battery(1)});
   const html=card.shadowRoot.innerHTML;

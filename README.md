@@ -27,7 +27,7 @@
 
 ## Живий приклад
 
-Файл `preview.html` із репозиторію: запустіть у каталозі репозиторію `python -m http.server` і відкрийте `http://localhost:8000/preview.html`. Там же перемикач теми та всі параметри картки.
+Відкрийте `preview.html` із репозиторію у браузері. У прикладі працює той самий редактор, що й у Home Assistant. Можна перемикати тему й імітувати втрату зв’язку з кожною батареєю окремо.
 <!-- ha-marketplace:exclude-end -->
 
 ## Вимоги
@@ -35,6 +35,12 @@
 Налаштована інтеграція `felicity_bms`. Картка читає два діагностичні сенсор «Останнє успішне опитування» (Last successful poll) — автовибір одного шлюзу або ручний через `battery_1`/`battery_2`. Не вимикайте ці сенсори: вони є джерелом живих даних картки.
 
 ## Налаштування картки
+
+У режимі редагування панелі відкрийте налаштування **Felicity BMS**. З версії `v1.0.10-alpha.1` у візуальному редакторі можна змінити заголовок, розташування акумуляторів, спосіб відображення напруги та кількість стовпців сітки. Якщо вибрати діаграму, параметр стовпців зникає, а попередній вибір зберігається для сітки.
+
+Для одного шлюзу залиште автоматичний вибір. Для ручного вибору вкажіть два різні датчики останнього успішного опитування зі списку або введіть їхні ID. Обидва датчики застосовуються разом. Повернення в автоматичний режим прибирає обидва ID з налаштувань.
+
+Номер завантаженої версії картки видно праворуч від заголовка. Чинні налаштування YAML залишаються сумісними.
 
 ```yaml
 type: custom:felicity-bms-card
@@ -55,12 +61,12 @@ battery_2: sensor.your_second_last_poll  # необов'язково
 
 ## Версії
 
-Версія картки збігається з номером випуску інтеграції, у якому вона вбудована (наприклад, `v1.0.9` — картка з `alfa.1.0.9` інтеграції). Оновлення картки окремо не вимагає оновлення інтеграції, якщо не змінюються атрибути сенсорів.
+Окрема картка може мати іншу версію, ніж інтеграція. Оновлення картки окремо не вимагає оновлення інтеграції, якщо не змінюються атрибути сенсорів.
 
 ## Перевірка
 
 ```sh
-node --test tests/
+node --test tests/card.test.cjs
 ```
 
 MIT.
@@ -72,6 +78,8 @@ MIT.
 A Lovelace card for the [Felicity BMS](https://github.com/tgps-robo/felicity_bms) integration. Shows two batteries of one gateway: all 8 cell voltages, pack voltage, SOC, serial number, charge-cycle counter, temperatures and the last successful poll time.
 
 It is published as a separate repository, so the card can be updated through the Home Assistant Marketplace / HACS independently from the integration.
+
+Open the card editor to change the title, battery layout, cell grid or bar chart, grid columns, and automatic or manual battery selection. Manual selection requires two different last-poll sensors. The loaded card version appears in the header. Existing YAML settings still work.
 
 - `layout: horizontal | vertical` — panel arrangement (side by side / stacked).
 - `columns: 1 | 2 | 4` — number of columns in each battery's cell grid.

@@ -1,7 +1,8 @@
-/* Felicity BMS dashboard card — alfa.1.0.9. No external dependencies. */
+/* Felicity BMS dashboard card. No external dependencies. */
 (() => {
   "use strict";
   const TAG = "felicity-bms-card";
+  const VERSION = "v1.0.10-alpha.1";
   if (customElements.get(TAG)) return;
 
   const dict = {
@@ -9,25 +10,41 @@
       cycles:"Charge cycles", temps:"Temperature sensors", poll:"Last successful poll",
       empty:"No temperature channels",
       multiple:"Multiple gateways detected. Specify battery_1 and battery_2 in the card configuration.",
-      invalid:"Choose two different last-poll sensors.", provisional:"SOC and temperature scaling are provisional.",
+      title:"Card title", layout:"Battery layout", horizontal:"Side by side", vertical:"Stacked",
+      grid:"Grid", bars:"Bar chart", columns:"Grid columns",
+      source:"Battery selection", auto:"Automatic", manual:"Manual",
+      hint:"Choose two different last-poll sensors. Both selections are applied together.",
+      invalid:"Select two different Felicity BMS last-poll sensors.",
       legend:"Red — highest cell, blue — lowest, purple — the rest"},
     ru: {battery:"Аккумулятор", serial:"Серийный номер", online:"На связи", offline:"Нет связи", cells:"Напряжение ячеек",
       cycles:"Циклы зарядки", temps:"Датчики температуры", poll:"Последний успешный опрос",
       empty:"Нет температурных каналов",
       multiple:"Обнаружено несколько шлюзов. Укажите battery_1 и battery_2 в настройках карточки.",
-      invalid:"Выберите два разных сенсора последнего опроса.", provisional:"SOC и масштаб температуры пока предварительные.",
+      title:"Заголовок карточки", layout:"Расположение аккумуляторов", horizontal:"Рядом", vertical:"Друг под другом",
+      grid:"Сетка", bars:"Диаграмма", columns:"Столбцы сетки",
+      source:"Выбор аккумуляторов", auto:"Автоматически", manual:"Вручную",
+      hint:"Выберите два разных датчика последнего успешного опроса. Оба применятся вместе.",
+      invalid:"Укажите два разных датчика последнего опроса Felicity BMS.",
       legend:"Красный — самая высокая ячейка, синий — самая низкая, фиолетовый — остальные"},
     uk: {battery:"Акумулятор", serial:"Серійний номер", online:"На зв’язку", offline:"Немає зв’язку", cells:"Напруга комірок",
       cycles:"Цикли заряджання", temps:"Датчики температури", poll:"Останнє успішне опитування",
       empty:"Немає температурних каналів",
       multiple:"Виявлено кілька шлюзів. Вкажіть battery_1 і battery_2 у налаштуваннях картки.",
-      invalid:"Виберіть два різні сенсори останнього опитування.", provisional:"SOC і масштаб температури поки попередні.",
+      title:"Заголовок картки", layout:"Розташування акумуляторів", horizontal:"Поруч", vertical:"Один під одним",
+      grid:"Сітка", bars:"Діаграма", columns:"Стовпці сітки",
+      source:"Вибір акумуляторів", auto:"Автоматично", manual:"Вручну",
+      hint:"Виберіть два різні датчики останнього успішного опитування. Обидва застосуються разом.",
+      invalid:"Укажіть два різні датчики останнього опитування Felicity BMS.",
       legend:"Червоний — найвища комірка, синій — найнижча, фіолетовий — інші"},
   };
 
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c =>
     ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
   const numeric = v => typeof v === "number" && Number.isFinite(v);
+  const useBars = value => ["true","1","yes"].includes(String(value ?? "").toLowerCase());
+  const localeOf = hass => hass?.locale?.language || hass?.language || "en";
+  const labels = locale => dict[locale.split("-")[0]] || dict.en;
+  const isPoll = ([id,state]) => id.startsWith("sensor.") && state?.attributes?.felicity_bms_card === true;
   const decimal = (v, places, locale) => numeric(v)
     ? new Intl.NumberFormat(locale, {minimumFractionDigits: places, maximumFractionDigits: places}).format(v)
     : "—";
@@ -46,8 +63,7 @@
     if (config.battery_1 || config.battery_2) {
       return {ids:[config.battery_1,config.battery_2]};
     }
-    const found = Object.entries(states).filter(([id,s]) =>
-      id.startsWith("sensor.") && s?.attributes?.felicity_bms_card === true);
+    const found = Object.entries(states).filter(isPoll);
     const groups = new Map();
     for (const [id,s] of found) {
       const gateway = s.attributes.gateway_id;
@@ -69,7 +85,10 @@
   const css = `
     :host { display:block; color:var(--primary-text-color); font-variant-numeric:tabular-nums; }
     ha-card { padding:16px; box-sizing:border-box; container-type:inline-size; }
-    h2 { font-size:19px; font-weight:600; margin:0 0 15px; line-height:1.3; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:6px 12px; flex-wrap:wrap; margin-bottom:15px; }
+    h2 { font-size:19px; font-weight:600; margin:0; line-height:1.3; overflow-wrap:anywhere; }
+    .version { font-size:11px; line-height:1.6; color:var(--secondary-text-color,#68717d);
+      border:1px solid var(--divider-color,#dce2e4); padding:0 7px; border-radius:10px; margin-inline-start:auto; }
     .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:start; }
     .grid.vertical { grid-template-columns:minmax(0,1fr); }
     .pack { min-width:0; border:1px solid var(--divider-color, #b9bfc7); border-radius:15px;
@@ -124,16 +143,15 @@
       font-size:12px; display:flex; flex-direction:column; gap:4px; overflow-wrap:anywhere; }
     .poll span { font-size:11px; color:var(--secondary-text-color,#68717d); }
     .offline .case,.offline .bars,.offline .temp-grid { opacity:.7; }
-    .note,.message { font-size:11px; color:var(--secondary-text-color,#68717d); line-height:1.45; }
-    .note { margin:10px 0 0; }
-    .message { margin:0; padding:10px 0; font-size:13px; }
+    .message { margin:0; padding:10px 0; font-size:13px; color:var(--secondary-text-color,#68717d); line-height:1.45; }
     @container (max-width: 600px) { .grid { grid-template-columns:minmax(0,1fr); } }
-    @container (max-width: 285px) { .case { --case-cols:2 !important; } .pack { padding:9px; } ha-card { padding:10px; } }
+    @container (max-width: 285px) { .case { grid-template-columns:repeat(min(2,var(--case-cols,4)),minmax(0,1fr)); } .pack { padding:9px; } }
   `;
 
   class FelicityBmsCard extends HTMLElement {
     constructor() { super(); this.attachShadow({mode:"open"}); }
-    static getStubConfig() { return {type:"custom:felicity-bms-card"}; }
+    static getConfigElement() { return document.createElement(TAG+"-editor"); }
+    static getStubConfig() { return {}; }
     setConfig(config) {
       if (Boolean(config.battery_1) !== Boolean(config.battery_2) ||
           (config.battery_1 && config.battery_1 === config.battery_2)) {
@@ -144,7 +162,7 @@
         throw new Error("layout must be 'horizontal' or 'vertical'.");
       const columns = Number(config.columns ?? 4);
       if (![1,2,4].includes(columns)) throw new Error("columns must be 1, 2 or 4.");
-      const cellBars = ["true","1","yes"].includes(String(config.cell_bars ?? "").toLowerCase());
+      const cellBars = useBars(config.cell_bars);
       this._config = {...config, layout, columns, cellBars};
       this._ids = []; this._addresses = []; this._signature = null; this._render();
     }
@@ -155,8 +173,8 @@
     _render() {
       const hass = this._hass || {}, config = this._config;
       if (!config) return;
-      const locale = hass.locale?.language || hass.language || "en";
-      const t = dict[locale.split("-")[0]] || dict.en;
+      const locale = localeOf(hass);
+      const t = labels(locale);
       const result = resolve(hass, config, this._ids);
       const ids = result.ids || [];
       const objects = ids.map(id => id ? hass.states?.[id] : undefined);
@@ -173,9 +191,9 @@
       this._signature = signature;
       const gridClass = config.layout === "vertical" ? "grid vertical" : "grid";
       const panels = result.error ? `<p class="message">${esc(t[result.error])}</p>`
-        : `<div class="${gridClass}">${[0,1].map(i=>this._panel(objects[i],i,locale,t,hass.config?.time_zone)).join("")}</div>
-           <p class="note">${esc(t.provisional)}</p>`;
-      this.shadowRoot.innerHTML = `<style>${css}</style><ha-card><h2>${esc(title)}</h2>${panels}</ha-card>`;
+        : `<div class="${gridClass}">${[0,1].map(i=>this._panel(objects[i],i,locale,t,hass.config?.time_zone)).join("")}</div>`;
+      this.shadowRoot.innerHTML = `<style>${css}</style><ha-card>
+        <header><h2>${esc(title)}</h2><span class="version">${VERSION}</span></header>${panels}</ha-card>`;
     }
 
     _panel(state, index, locale, t, tz) {
@@ -229,6 +247,151 @@
       </section>`;
     }
   }
+  // Keep the controls mounted while Home Assistant delivers new sensor states.
+  class FelicityBmsCardEditor extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({mode:"open"});
+      this.shadowRoot.addEventListener("input", ({target}) => {
+        if (target.name.startsWith("battery_")) {
+          // Keep partial entity IDs local until the user selects or confirms one.
+          this._pair[target.name === "battery_1" ? 0 : 1] = target.value.trim();
+          if (!this._hass?.states?.[target.value]) {
+            this.shadowRoot.getElementById("error").hidden = true;
+            return;
+          }
+        }
+        this._change(target);
+      });
+      this.shadowRoot.addEventListener("change", ({target}) => {
+        if (target.name.startsWith("battery_") && target.value !== this._config[target.name]) this._change(target);
+      });
+    }
+
+    setConfig(config) {
+      const previous = this._config;
+      this._config = {...config};
+      if (!previous || previous.battery_1 !== config.battery_1 || previous.battery_2 !== config.battery_2) {
+        this._pair = [config.battery_1 || "", config.battery_2 || ""];
+        this._manual = this._pair.some(Boolean);
+      }
+      this._sync();
+    }
+
+    set hass(hass) {
+      this._hass = hass;
+      this._sync();
+    }
+
+    _build(t) {
+      const choices = (name, title, options) => `<fieldset id="${name}"><legend>${title}</legend>
+        <div class="choices">${options.map(([value,label]) =>
+          `<label><input type="radio" name="${name}" value="${value}"><span>${label}</span></label>`
+        ).join("")}</div></fieldset>`;
+      this.shadowRoot.innerHTML = `<style>
+        :host { display:grid; gap:18px; color:var(--primary-text-color); font-size:14px; }
+        [hidden] { display:none !important; }
+        fieldset,legend { border:none; padding:0; margin:0; min-width:0; }
+        legend,.field { font-weight:500; }
+        .field { display:grid; min-width:0; gap:6px; }
+        input[type=text] { box-sizing:border-box; width:100%; min-width:0; padding:11px 12px; font:inherit;
+          color:inherit; border:1px solid var(--divider-color,#acb6bf); border-radius:8px;
+          background:var(--card-background-color,#fff); }
+        .choices { display:flex; gap:3px; margin-top:7px; border-radius:10px; padding:3px;
+          background:var(--secondary-background-color,#edf1f4); }
+        .choices label { display:flex; flex:1; position:relative; }
+        .choices input { position:absolute; inset:0; margin:0; opacity:0; width:100%; height:100%; cursor:pointer; }
+        .choices span { display:grid; place-items:center; width:100%; min-height:36px; padding:2px 5px;
+          border-radius:8px; text-align:center; overflow-wrap:anywhere; color:var(--secondary-text-color,#68717d); }
+        .choices input:checked + span { background:var(--card-background-color,#fff); color:var(--primary-text-color);
+          font-weight:600; box-shadow:0 1px 3px #0002; }
+        input[type=text]:focus,.choices input:focus-visible + span { outline:2px solid var(--primary-color,#039be5); }
+        #sensors { display:grid; gap:12px; min-width:0; }
+        p { margin:0; font-size:13px; line-height:1.4; color:var(--secondary-text-color,#68717d); }
+        [role=alert] { color:var(--error-color,#d14d4d); }
+      </style>
+      <label class="field">${t.title}<input type="text" name="title" placeholder="Felicity BMS"></label>
+      ${choices("layout",t.layout,[["horizontal",t.horizontal],["vertical",t.vertical]])}
+      ${choices("cell_bars",t.cells,[["false",t.grid],["true",t.bars]])}
+      ${choices("columns",t.columns,[[1,1],[2,2],[4,4]])}
+      ${choices("source",t.source,[["auto",t.auto],["manual",t.manual]])}
+      <div id="sensors">
+        <p>${t.hint}</p>
+        ${[1,2].map(i=>`<label class="field">${t.battery} ${i}
+          <input type="text" name="battery_${i}" list="polls" placeholder="sensor.…" autocomplete="off" spellcheck="false">
+        </label>`).join("")}
+        <datalist id="polls"></datalist>
+        <p id="error" role="alert" hidden>${t.invalid}</p>
+      </div>`;
+      this._options = null;
+    }
+
+    _sync() {
+      const config = this._config;
+      if (!config) return;
+      const t = labels(localeOf(this._hass));
+      if (this._labels !== t) {
+        this._labels = t;
+        this._build(t);
+      }
+      const root = this.shadowRoot;
+      const values = {
+        title:config.title ?? "", layout:config.layout ?? "horizontal", columns:config.columns ?? 4,
+        cell_bars:useBars(config.cell_bars), source:this._manual ? "manual" : "auto",
+        battery_1:this._pair[0], battery_2:this._pair[1],
+      };
+      for (const input of root.querySelectorAll("input")) {
+        const value = String(values[input.name]);
+        if (input.type === "radio") input.checked = input.value === value;
+        else if (input.value !== value) input.value = value;
+      }
+      root.getElementById("columns").hidden = values.cell_bars;
+      root.getElementById("sensors").hidden = !this._manual;
+      if (!this._manual) return;
+      const options = Object.entries(this._hass?.states || {}).filter(isPoll).map(([id,state]) =>
+        `<option value="${esc(id)}">${esc(state.attributes.friendly_name || id)}</option>`).join("");
+      if (options !== this._options) {
+        root.getElementById("polls").innerHTML = options;
+        this._options = options;
+      }
+      root.getElementById("error").hidden = !this._pair.every(Boolean) || this._validPair();
+    }
+
+    _validPair() {
+      return this._pair[0] !== this._pair[1] && this._pair.every(id => {
+        const state = this._hass?.states?.[id];
+        return /^sensor\.[a-z0-9_]+$/.test(id) &&
+          (!state || state.state === "unavailable" || isPoll([id,state]));
+      });
+    }
+
+    _change({name,value}) {
+      const config = {...this._config};
+      if (name === "source") {
+        this._manual = value === "manual";
+        if (this._manual) return this._sync();
+        this._pair = ["",""];
+        delete config.battery_1;
+        delete config.battery_2;
+      } else if (name === "battery_1" || name === "battery_2") {
+        // Never send an incomplete pair to the card while picking sensors.
+        this._pair[name === "battery_1" ? 0 : 1] = value.trim();
+        if (!this._validPair()) return this._sync();
+        [config.battery_1,config.battery_2] = this._pair;
+      } else if (name === "title" && !value) {
+        delete config.title;
+      } else {
+        config[name] = name === "columns" ? Number(value) : name === "cell_bars" ? value === "true" : value;
+      }
+      this._config = config;
+      this._sync();
+      this.dispatchEvent(new CustomEvent("config-changed", {
+        detail:{config}, bubbles:true, composed:true,
+      }));
+    }
+  }
+
+  customElements.define(TAG+"-editor",FelicityBmsCardEditor);
   customElements.define(TAG,FelicityBmsCard);
   window.customCards = window.customCards || [];
   if (!window.customCards.some(card=>card.type===TAG)) window.customCards.push({
