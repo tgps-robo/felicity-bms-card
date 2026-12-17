@@ -46,12 +46,14 @@
 type: custom:felicity-bms-card
 title: Felicity Solar
 layout: horizontal   # horizontal | vertical
+width: 800           # необов’язково: 300–2000 px або auto
 columns: 4           # 1 | 2 | 4
 cell_bars: false     # true | false
 battery_1: sensor.your_first_last_poll   # необов'язково
 battery_2: sensor.your_second_last_poll  # необов'язково
 ```
 
+- `width` — бажана ширина картки у пікселях (300–2000), порожнє поле або `auto` — автоматично. Окрема картка у Masonry може розширитися за межі 500-піксельної колонки в межах вільного місця вкладки. Якщо є інші картки, або картка вкладена у stack/section/sidebar, ширина обмежується контейнером; для широкого вигляду використовуйте тип вкладки Panel або широку секцію. На малих екранах ширина зменшується автоматично. У редакторі попередній перегляд може бути вужчим, ніж після збереження.
 - `layout` — розташування двох панелей батарей: `horizontal` (типове) — поруч, `vertical` — одна під одною. Розкладка застосовується незалежно від ширини картки; на вузькій панелі адаптується лише вміст кожної батареї (сітка може зменшити число стовпців, діаграма прокручується горизонтально).
 - `columns` — число стовпчиків у сітці комірок кожної батареї: `4` (типове, два рядки по 4), `2` (чотири рядки по 2), `1` (вісім рядків по 1).
 - `cell_bars` — замість сітки комірок показує напруги пропорційними стовпчиками відносно найнижчої та найвищої комірки пакета: **червоний** — найвища комірка, **синій** — найнижча, **фіолетовий** — інші. Коли напруги рівні, всі стовпчики однакової висоти й фіолетові. У цьому режимі `columns` не діє — стовпчиків завжди 8, по одному на комірку.
@@ -83,6 +85,7 @@ It is published as a separate repository, so the card can be updated through the
 
 Open the card editor to change the title, battery layout, cell grid or bar chart, grid columns, and automatic or manual battery selection. Manual selection requires two different last-poll sensors. The loaded card version appears in the header. Existing YAML settings still work.
 
+- `width: 800` (optional) — desired width (300–2000 px, or `auto`). A single top-level Masonry card can expand into the unused view space; otherwise width is capped by the assigned container. Use Panel view for a single wide card when a dashboard layout limits its width.
 - `layout: horizontal | vertical` — panel arrangement (side by side / stacked), honored at all card widths. Only the contents of a narrow panel adapt.
 - `columns: 1 | 2 | 4` — number of columns in each battery's cell grid.
 - `cell_bars: true` — render cell voltages as proportional columns relative to the lowest/highest cell: **red** — highest, **blue** — lowest, **purple** — the rest.

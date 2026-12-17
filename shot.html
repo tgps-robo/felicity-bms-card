@@ -24,6 +24,7 @@ const demo={language:'ru',config:{time_zone:'Europe/Kyiv'},states:{
 }};
 const card=document.getElementById('card');
 card.setConfig({type:'custom:felicity-bms-card',
+  width:q.get("width")||"auto",
   layout:q.get('layout')||'horizontal',
   columns:Number(q.get('columns')||4),
   cell_bars:q.get('bars')==='1'});

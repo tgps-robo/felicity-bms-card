@@ -21,7 +21,7 @@ class TestRoot {
   }
   get innerHTML() { return this.html; }
   edit(name,value,event="input") {
-    const target=this.inputs.find(i=>i.name===name && (i.type==="text" || i.value===value));
+    const target=this.inputs.find(i=>i.name===name && (["text","number"].includes(i.type) || i.value===value));
     assert.ok(target,"Expected input "+name+" "+value);
     target.value=value;
     this.listeners[event]({target});
@@ -66,7 +66,7 @@ function makeEditor(config={}) {
 test("version remains in the header without the provisional footer",()=>{
   for(const lang of ["ru","uk","en"]) {
     const html=render({}, {title:"My BMS"},lang).shadowRoot.innerHTML;
-    assert.match(html,/<header><h2>My BMS<\/h2><span class="version">v1\.0\.10-alpha\.2<\/span><\/header>/);
+    assert.match(html,/<header><h2>My BMS<\/h2><span class="version">v1\.0\.10-alpha\.3<\/span><\/header>/);
     assert.doesNotMatch(html,/class="note"|provisional|попередні|предварительные/);
   }
 });
@@ -358,19 +358,42 @@ test("finds each current entity by registry device, including renamed entities a
   card.hass={states,entities};
   assert.match(card.shadowRoot.innerHTML,/Battery 1.*class="current"[^>]*>—</s);
 });
-test("real Chromium: both layouts and both cell styles at five card widths",{
+test("width editor saves valid pixel values, clears to automatic, and rejects invalid input",()=>{
+  const {root,changes}=makeEditor({width:800});
+  assert.match(root.innerHTML,/Ширина карточки/);
+  assert.equal(root.inputs.find(i=>i.name==="width").value,"800");
+  root.edit("width","12","input");
+  assert.equal(changes.length,0);
+  root.edit("width","1200","change");
+  assert.equal(changes.at(-1).width,1200);
+  root.edit("width","2001","change");
+  assert.equal(changes.length,1);
+  assert.equal(root.getElementById("width-error").hidden,false);
+  root.edit("width","","change");
+  assert.equal(root.getElementById("width-error").hidden,true);
+  assert.ok(!("width" in changes.at(-1)));
+});
+test("width validates YAML and preserves the automatic default",()=>{
+  for(const width of [undefined,null,"auto","",300,"800",2000]) {
+    const html=render({}, {width}).shadowRoot.innerHTML;
+    assert.match(html,new RegExp("--felicity-requested-width:"+ (width && width!=="auto" ? width+"px":"100%")));
+  }
+  for(const width of [299,2001,400.5,-1,true,"50%","800px","auto; color:red",{},[]])
+    assert.throws(()=>render({}, {width}),/width must be/);
+});
+test("real Chromium: both layouts, five card widths and responsive width setting",{
   skip: !["/usr/bin/google-chrome","/usr/bin/google-chrome-stable","/opt/google/chrome/chrome"].some(p=>fs.existsSync(p))
 },()=>{
   const {spawnSync}=require("node:child_process");
   const {pathToFileURL}=require("node:url");
   const chrome=["/usr/bin/google-chrome","/usr/bin/google-chrome-stable","/opt/google/chrome/chrome"].find(p=>fs.existsSync(p));
   const result=spawnSync(chrome,["--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage",
-    "--allow-file-access-from-files","--dump-dom",pathToFileURL(path.join(__dirname,"layout-check.html")).href],
+    "--allow-file-access-from-files","--virtual-time-budget=2000","--dump-dom",pathToFileURL(path.join(__dirname,"layout-check.html")).href],
     {encoding:"utf8",timeout:30000});
   assert.equal(result.status,0,result.error?.message||result.stderr);
   const match=result.stdout.match(/<pre id="result">([^<]*)<\/pre>/);
   assert.ok(match?.[1],"Browser did not produce layout results");
   const summary=JSON.parse(match[1]);
-  assert.equal(summary.cases,20);
+  assert.equal(summary.cases,30);
   assert.deepEqual(summary.failures,[]);
 });
