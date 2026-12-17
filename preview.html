@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Felicity BMS Card · Пример</title>
+<style>
+ body{background:#f4f6f8;color:#202831;font:14px/1.4 'Segoe UI',sans-serif;margin:16px auto;padding:0 10px;max-width:780px}
+ :root{--primary-text-color:#202831;--secondary-text-color:#52616c;--card-background-color:#fff;
+   --secondary-background-color:#eff2f4;--divider-color:#dce2e4;--success-color:#2a9d73;--error-color:#d14d4d;}
+ body.dark{background:#111418;--primary-text-color:#e8ebee;--secondary-text-color:#9aa4af;--card-background-color:#1b1f24;
+   --secondary-background-color:#23282e;--divider-color:#3a4149;--success-color:#4db6ac;--error-color:#ef5350;}
+ body.dark felicity-bms-card{background:#1b1f24}
+ body.dark p,body.dark fieldset strong{color:#9aa4af}
+ body.dark label{background:#23282e;border-color:#3a4149;color:#cfd6dd}
+ body.dark label:has(input:checked){background:#12352c;border-color:#2e6b58;color:#8fd3bd}
+ felicity-bms-card{background:var(--card-background-color);border-radius:17px;box-shadow:0 1px 5px #1b263326}
+ p{color:#52616c;font-size:13px;text-align:center}
+ fieldset{border:0;padding:0;margin:14px auto 18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center}
+ label{display:inline-flex;align-items:center;gap:6px;background:white;border:1px solid #ccd6df;border-radius:9px;padding:8px 12px;cursor:pointer}
+ label:has(input:checked){background:#def5eb;border-color:#47aa8b;color:#165b45}
+ input{width:16px;height:16px;accent-color:#187960}
+</style>
+<fieldset aria-label="Имитация связи">
+ <strong>Передача данных</strong>
+ <label><input type="checkbox" id="a" checked>Аккумулятор 1</label>
+ <label><input type="checkbox" id="b" checked>Аккумулятор 2</label>
+ <label><input type="checkbox" id="dark">Тёмная тема</label>
+</fieldset>
+<fieldset aria-label="Настройки карточки">
+ <strong>Карточка</strong>
+ <label>Раскладка: <input type="radio" name="layout" value="horizontal" checked>горизонтально</label>
+ <label><input type="radio" name="layout" value="vertical">вертикально</label>
+ <label>Столбцы ячеек: <input type="radio" name="columns" value="4" checked>4</label>
+ <label><input type="radio" name="columns" value="2">2</label>
+ <label><input type="radio" name="columns" value="1">1</label>
+ <label><input type="checkbox" id="bars">Столбцы напряжения (cell_bars)</label>
+</fieldset>
+<felicity-bms-card></felicity-bms-card>
+<p>Пример с вымышленными серийными номерами и тестовыми показаниями. Настройки применяются сразу.</p>
+<script src="dist/felicity-bms-card.js"></script>
+<script>
+const card=document.querySelector('felicity-bms-card');
+function pack(address,serial_number,cycles,soc,cells,temperatures){
+  return {state:'2026-12-17T12:21:10+02:00',attributes:{address,serial_number,cycles,soc,cells,temperatures,
+    voltage:cells.reduce((a,b)=>a+b,0),online:true,felicity_bms_card:true,gateway_id:'demo'}};
+}
+const demo={language:'ru',config:{time_zone:'Europe/Kyiv'},states:{
+  'sensor.a':pack(1,'001234567890123401',11,97,[3.314,3.308,3.309,3.311,3.313,3.317,3.318,3.310],[19,19.2,19.4,19]),
+  'sensor.b':pack(2,'001234567890123402',14,95,[3.310,3.315,3.311,3.318,3.307,3.313,3.314,3.312],[20.1,20.3,20.2,20])
+}};
+const inputs=['a','b'].map(id=>document.getElementById(id));
+const bars=document.getElementById('bars');
+const dark=document.getElementById('dark');
+function value(name){ return document.querySelector('input[name="'+name+'"]:checked').value; }
+function refresh(){
+  const states={};
+  for (const input of inputs) {
+    const key='sensor.'+input.id;
+    if(input.checked) states[key]=demo.states[key];
+  }
+  card.setConfig({type:'custom:felicity-bms-card',layout:value('layout'),columns:Number(value('columns')),cell_bars:bars.checked});
+  card.hass={...demo,states};
+  card.shadowRoot.querySelector('ha-card').style.display='block';
+}
+document.querySelectorAll('input').forEach(input=>{
+  input.addEventListener('change',()=>{ if(input===dark) document.body.classList.toggle('dark',dark.checked); refresh(); });
+});
+refresh();
+</script></html>

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Felicity BMS Card · Снимок</title>
+<style>
+ body{background:#f4f6f8;margin:24px;padding:0;font:14px/1.4 'Segoe UI',sans-serif}
+ :root{--primary-text-color:#202831;--secondary-text-color:#52616c;--card-background-color:#fff;
+   --secondary-background-color:#eff2f4;--divider-color:#dce2e4;--success-color:#2a9d73;--error-color:#d14d4d;}
+ body.dark{background:#111418;--primary-text-color:#e8ebee;--secondary-text-color:#9aa4af;--card-background-color:#1b1f24;
+   --secondary-background-color:#23282e;--divider-color:#3a4149;--success-color:#4db6ac;--error-color:#ef5350;}
+</style>
+<felicity-bms-card id="card" style="max-width:760px;margin:0 auto"></felicity-bms-card>
+<script src="dist/felicity-bms-card.js"></script>
+<script>
+function pack(address,serial_number,cycles,soc,cells,temperatures){
+  return {state:'2026-12-17T12:21:10+02:00',attributes:{address,serial_number,cycles,soc,cells,temperatures,
+    voltage:cells.reduce((a,b)=>a+b,0),online:true,felicity_bms_card:true,gateway_id:'demo'}};
+}
+const q=new URLSearchParams(location.search);
+const dark=q.get('dark')==='1';
+if(dark) document.body.classList.add('dark');
+const demo={language:'ru',config:{time_zone:'Europe/Kyiv'},states:{
+  'sensor.a':pack(1,'001234567890123401',11,97,[3.314,3.308,3.309,3.311,3.313,3.317,3.318,3.310],[19,19.2,19.4,19]),
+  'sensor.b':pack(2,'001234567890123402',14,95,[3.310,3.315,3.311,3.318,3.307,3.313,3.314,3.312],[20.1,20.3,20.2,20])
+}};
+const card=document.getElementById('card');
+card.setConfig({type:'custom:felicity-bms-card',
+  layout:q.get('layout')||'horizontal',
+  columns:Number(q.get('columns')||4),
+  cell_bars:q.get('bars')==='1'});
+card.hass=demo;
+card.shadowRoot.querySelector('ha-card').style.display='block';
+</script></html>
