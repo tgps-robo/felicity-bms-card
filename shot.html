@@ -13,7 +13,7 @@
 <script>
 function pack(address,serial_number,cycles,soc,cells,temperatures){
   return {state:'2026-12-17T12:21:10+02:00',attributes:{address,serial_number,cycles,soc,cells,temperatures,
-    voltage:cells.reduce((a,b)=>a+b,0),online:true,felicity_bms_card:true,gateway_id:'demo'}};
+    voltage:cells.reduce((a,b)=>a+b,0),current:address===1?-12.3:-10.5,online:true,felicity_bms_card:true,gateway_id:'demo'}};
 }
 const q=new URLSearchParams(location.search);
 const dark=q.get('dark')==='1';

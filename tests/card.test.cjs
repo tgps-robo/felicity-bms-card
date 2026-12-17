@@ -66,7 +66,7 @@ function makeEditor(config={}) {
 test("version remains in the header without the provisional footer",()=>{
   for(const lang of ["ru","uk","en"]) {
     const html=render({}, {title:"My BMS"},lang).shadowRoot.innerHTML;
-    assert.match(html,/<header><h2>My BMS<\/h2><span class="version">v1\.0\.10-alpha\.1<\/span><\/header>/);
+    assert.match(html,/<header><h2>My BMS<\/h2><span class="version">v1\.0\.10-alpha\.2<\/span><\/header>/);
     assert.doesNotMatch(html,/class="note"|provisional|попередні|предварительные/);
   }
 });
@@ -309,4 +309,68 @@ test("invalid layout, columns and cell_bars values are rejected",()=>{
   const html=render(states,{columns:"2",cell_bars:"true"}).shadowRoot.innerHTML;
   assert.doesNotMatch(html,/style="--case-cols:2">/);
   assert.equal((html.match(/class="bar-track"/g)||[]).length,16);
+});
+
+test("explicit horizontal and vertical layouts remain selectable via editor",()=>{
+  const states={"sensor.a":battery(1),"sensor.b":battery(2)};
+  const {root,changes}=makeEditor({layout:"vertical"});
+  const card=render(states,changes.at(-1)||{layout:"vertical"});
+  root.edit("layout","horizontal");
+  card.setConfig(changes.at(-1));
+  assert.match(card.shadowRoot.innerHTML,/<div class="grid">/);
+  assert.doesNotMatch(card.shadowRoot.innerHTML,/@container[^{}]*\{\s*\.grid\s*\{/);
+  root.edit("layout","vertical");
+  card.setConfig(changes.at(-1));
+  assert.match(card.shadowRoot.innerHTML,/<div class="grid vertical">/);
+});
+test("snapshot current appears between voltage and SOC, preserving sign and true zero",()=>{
+  const a=battery(1),b=battery(2);
+  a.attributes.current=-12.3;b.attributes.current=0;
+  const card=render({"sensor.a":a,"sensor.b":b},{},"ru");
+  assert.match(card.shadowRoot.innerHTML,/class="voltage">28,430.*class="current"[^>]*>-12,3<span class="unit">A<\/span>.*class="soc"/s);
+  assert.match(card.shadowRoot.innerHTML,/class="current"[^>]*>0,0<span class="unit">A/);
+  b.attributes.online=false;
+  card.hass={language:"ru",states:{"sensor.a":a,"sensor.b":b}};
+  assert.match(card.shadowRoot.innerHTML,/class="current"[^>]*>—<span class="unit">A/);
+});
+test("finds each current entity by registry device, including renamed entities and current-only updates",()=>{
+  const a=battery(1),b=battery(2);
+  const entry=(device_id,translation_key,platform="felicity_bms")=>({device_id,translation_key,platform});
+  const entities={"sensor.a":entry("dev1","last_poll"),"sensor.b":entry("dev2","last_poll"),
+    "sensor.xyz":entry("dev1","current"),"sensor.renamed":entry("dev2","current"),
+    "sensor.other":entry("dev1","current","other_integration")};
+  const amps=(state,unit="A")=>({state,attributes:{device_class:"current",unit_of_measurement:unit}});
+  const states={"sensor.a":a,"sensor.b":b,"sensor.xyz":amps("-12.3"),"sensor.renamed":amps("8500","mA"),"sensor.other":amps("99")};
+  const card=render(states,{battery_1:"sensor.b",battery_2:"sensor.a"});
+  card.hass={states,entities};
+  let panels=card.shadowRoot.innerHTML.split('<section class="pack ').slice(1);
+  assert.match(panels[0],/Battery 2.*class="current"[^>]*>8\.5</s);
+  assert.match(panels[1],/Battery 1.*class="current"[^>]*>-12\.3</s);
+  states["sensor.xyz"]=amps("0");
+  card.hass={states,entities};
+  assert.match(card.shadowRoot.innerHTML,/class="current"[^>]*>0\.0</);
+  states["sensor.xyz"]=amps("unavailable");
+  card.hass={states,entities};
+  assert.match(card.shadowRoot.innerHTML,/Battery 1.*class="current"[^>]*>—</s);
+  states["sensor.xyz"]=amps("8");
+  entities["sensor.duplicate"]=entry("dev1","current");
+  states["sensor.duplicate"]=amps("100");
+  card.hass={states,entities};
+  assert.match(card.shadowRoot.innerHTML,/Battery 1.*class="current"[^>]*>—</s);
+});
+test("real Chromium: both layouts and both cell styles at five card widths",{
+  skip: !["/usr/bin/google-chrome","/usr/bin/google-chrome-stable","/opt/google/chrome/chrome"].some(p=>fs.existsSync(p))
+},()=>{
+  const {spawnSync}=require("node:child_process");
+  const {pathToFileURL}=require("node:url");
+  const chrome=["/usr/bin/google-chrome","/usr/bin/google-chrome-stable","/opt/google/chrome/chrome"].find(p=>fs.existsSync(p));
+  const result=spawnSync(chrome,["--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage",
+    "--allow-file-access-from-files","--dump-dom",pathToFileURL(path.join(__dirname,"layout-check.html")).href],
+    {encoding:"utf8",timeout:30000});
+  assert.equal(result.status,0,result.error?.message||result.stderr);
+  const match=result.stdout.match(/<pre id="result">([^<]*)<\/pre>/);
+  assert.ok(match?.[1],"Browser did not produce layout results");
+  const summary=JSON.parse(match[1]);
+  assert.equal(summary.cases,20);
+  assert.deepEqual(summary.failures,[]);
 });

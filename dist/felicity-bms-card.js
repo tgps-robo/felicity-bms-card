@@ -2,11 +2,11 @@
 (() => {
   "use strict";
   const TAG = "felicity-bms-card";
-  const VERSION = "v1.0.10-alpha.1";
+  const VERSION = "v1.0.10-alpha.2";
   if (customElements.get(TAG)) return;
 
   const dict = {
-    en: {battery:"Battery", serial:"Serial number", online:"Online", offline:"Offline", cells:"Cell voltages",
+    en: {battery:"Battery", current:"Battery current", serial:"Serial number", online:"Online", offline:"Offline", cells:"Cell voltages",
       cycles:"Charge cycles", temps:"Temperature sensors", poll:"Last successful poll",
       empty:"No temperature channels",
       multiple:"Multiple gateways detected. Specify battery_1 and battery_2 in the card configuration.",
@@ -16,7 +16,7 @@
       hint:"Choose two different last-poll sensors. Both selections are applied together.",
       invalid:"Select two different Felicity BMS last-poll sensors.",
       legend:"Red — highest cell, blue — lowest, purple — the rest"},
-    ru: {battery:"Аккумулятор", serial:"Серийный номер", online:"На связи", offline:"Нет связи", cells:"Напряжение ячеек",
+    ru: {battery:"Аккумулятор", current:"Ток аккумулятора", serial:"Серийный номер", online:"На связи", offline:"Нет связи", cells:"Напряжение ячеек",
       cycles:"Циклы зарядки", temps:"Датчики температуры", poll:"Последний успешный опрос",
       empty:"Нет температурных каналов",
       multiple:"Обнаружено несколько шлюзов. Укажите battery_1 и battery_2 в настройках карточки.",
@@ -26,7 +26,7 @@
       hint:"Выберите два разных датчика последнего успешного опроса. Оба применятся вместе.",
       invalid:"Укажите два разных датчика последнего опроса Felicity BMS.",
       legend:"Красный — самая высокая ячейка, синий — самая низкая, фиолетовый — остальные"},
-    uk: {battery:"Акумулятор", serial:"Серійний номер", online:"На зв’язку", offline:"Немає зв’язку", cells:"Напруга комірок",
+    uk: {battery:"Акумулятор", current:"Струм акумулятора", serial:"Серійний номер", online:"На зв’язку", offline:"Немає зв’язку", cells:"Напруга комірок",
       cycles:"Цикли заряджання", temps:"Датчики температури", poll:"Останнє успішне опитування",
       empty:"Немає температурних каналів",
       multiple:"Виявлено кілька шлюзів. Вкажіть battery_1 і battery_2 у налаштуваннях картки.",
@@ -58,6 +58,27 @@
     catch { return new Intl.DateTimeFormat(locale, options).format(d); }
   };
 
+  // The current integration publishes amperes as a separate sensor. Prefer
+  // a snapshot attribute when available, otherwise match the registry device
+  // rather than guessing a localized or user-renamed entity ID.
+  function batteryCurrent(hass, pollId, pollState) {
+    const attrs = pollState?.attributes;
+    if (attrs?.felicity_bms_card !== true || attrs.online !== true) return null;
+    if (Object.hasOwn(attrs, "current")) return numeric(attrs.current) ? attrs.current : null;
+    const device = hass.entities?.[pollId]?.device_id;
+    if (!device) return null;
+    const candidates = Object.entries(hass.entities).filter(([id, entry]) =>
+      id.startsWith("sensor.") && entry?.device_id === device && entry.platform === "felicity_bms" &&
+      (entry.translation_key === "current" ||
+        (!entry.translation_key && hass.states?.[id]?.attributes?.device_class === "current")));
+    if (candidates.length !== 1) return null;
+    const sensor = hass.states?.[candidates[0][0]];
+    if (typeof sensor?.state !== "string" || !sensor.state.trim() || sensor.attributes?.device_class !== "current") return null;
+    const value = Number(sensor.state);
+    const factor = {A:1,mA:0.001,kA:1000}[sensor.attributes?.unit_of_measurement];
+    return numeric(value) && numeric(factor) && numeric(value * factor) ? value * factor : null;
+  }
+
   function resolve(hass, config, known) {
     const states = hass.states || {};
     if (config.battery_1 || config.battery_2) {
@@ -84,14 +105,14 @@
 
   const css = `
     :host { display:block; color:var(--primary-text-color); font-variant-numeric:tabular-nums; }
-    ha-card { padding:16px; box-sizing:border-box; container-type:inline-size; }
+    ha-card { display:block; padding:16px; box-sizing:border-box; container-type:inline-size; }
     header { display:flex; align-items:center; justify-content:space-between; gap:6px 12px; flex-wrap:wrap; margin-bottom:15px; }
     h2 { font-size:19px; font-weight:600; margin:0; line-height:1.3; overflow-wrap:anywhere; }
     .version { font-size:11px; line-height:1.6; color:var(--secondary-text-color,#68717d);
       border:1px solid var(--divider-color,#dce2e4); padding:0 7px; border-radius:10px; margin-inline-start:auto; }
     .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:start; }
     .grid.vertical { grid-template-columns:minmax(0,1fr); }
-    .pack { min-width:0; border:1px solid var(--divider-color, #b9bfc7); border-radius:15px;
+    .pack { min-width:0; container-type:inline-size; border:1px solid var(--divider-color, #b9bfc7); border-radius:15px;
       padding:13px; background:var(--card-background-color, #fff); }
     .head { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:5px 8px; }
     h3 { margin:0; font-size:15px; font-weight:650; overflow-wrap:anywhere; }
@@ -101,6 +122,8 @@
     .values { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:8px; margin:13px 0 8px; }
     .voltage { font-size:clamp(21px,4cqw,29px); font-weight:650; line-height:1.1; letter-spacing:-.03em; }
     .unit { font-size:12px; color:var(--secondary-text-color,#68717d); font-weight:500; margin-inline-start:3px; }
+    .current { font-size:17px; font-weight:650; white-space:nowrap; }
+    .voltage { white-space:nowrap; max-width:100%; }
     .soc { font-size:17px; font-weight:650; white-space:nowrap; }
     .metric-label { font-size:10px; color:var(--secondary-text-color,#68717d); margin-inline-end:5px; font-weight:600; letter-spacing:.06em; }
     .meter { height:8px; border-radius:8px; background:var(--divider-color,#dce2e4); overflow:hidden; margin-bottom:13px; }
@@ -121,7 +144,7 @@
     .cell-index { font-size:10px; color:var(--secondary-text-color,#68717d); line-height:1; }
     .cell-value { line-height:1; font-size:clamp(11px,1.8cqw,15px); font-weight:650; letter-spacing:-.035em; white-space:nowrap; }
     .cell-unit { font-size:9px; color:var(--secondary-text-color,#68717d); line-height:1; }
-    .bars { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:5px;
+    .bars { display:grid; grid-template-columns:repeat(8,minmax(29px,1fr)); gap:5px; overflow-x:auto;
       border:2px solid var(--divider-color,#aeb8c0); border-radius:12px; padding:8px; background:var(--secondary-background-color,#eff2f4); }
     .bar { min-width:0; display:flex; flex-direction:column; align-items:center; gap:3px; }
     .bar-track { width:100%; height:86px; display:flex; align-items:flex-end; overflow:hidden;
@@ -144,8 +167,19 @@
     .poll span { font-size:11px; color:var(--secondary-text-color,#68717d); }
     .offline .case,.offline .bars,.offline .temp-grid { opacity:.7; }
     .message { margin:0; padding:10px 0; font-size:13px; color:var(--secondary-text-color,#68717d); line-height:1.45; }
-    @container (max-width: 600px) { .grid { grid-template-columns:minmax(0,1fr); } }
-    @container (max-width: 285px) { .case { grid-template-columns:repeat(min(2,var(--case-cols,4)),minmax(0,1fr)); } .pack { padding:9px; } }
+    /* The selected panel arrangement is authoritative at every width.
+       Only the contents of each individual panel adapt to its own width. */
+    @container (max-width: 270px) {
+      .values { gap:5px 8px; }
+      .voltage { font-size:21px; }
+      .current,.soc { font-size:15px; }
+      .temp-grid { grid-template-columns:minmax(0,1fr); }
+      .case { grid-template-columns:repeat(min(2,var(--case-cols,4)),minmax(0,1fr)); }
+    }
+    @container (max-width: 150px) {
+      .case { grid-template-columns:minmax(0,1fr); }
+    }
+    @container (max-width: 360px) { .pack { padding:9px; } }
   `;
 
   class FelicityBmsCard extends HTMLElement {
@@ -184,23 +218,25 @@
           (ids[i] === this._ids[i] ? this._addresses[i] : undefined));
         this._ids = ids;
       }
+      const currents = objects.map((state,i) => batteryCurrent(hass,ids[i],state));
       const title = config.title || "Felicity BMS";
-      const signature = JSON.stringify([title,locale,hass.config?.time_zone,result,objects.map(s =>
+      const signature = JSON.stringify([title,locale,hass.config?.time_zone,result,currents,objects.map(s =>
         s ? [s.state,s.attributes] : null)]);
       if (signature === this._signature) return;
       this._signature = signature;
       const gridClass = config.layout === "vertical" ? "grid vertical" : "grid";
       const panels = result.error ? `<p class="message">${esc(t[result.error])}</p>`
-        : `<div class="${gridClass}">${[0,1].map(i=>this._panel(objects[i],i,locale,t,hass.config?.time_zone)).join("")}</div>`;
+        : `<div class="${gridClass}">${[0,1].map(i=>this._panel(objects[i],i,locale,t,hass.config?.time_zone,currents[i])).join("")}</div>`;
       this.shadowRoot.innerHTML = `<style>${css}</style><ha-card>
         <header><h2>${esc(title)}</h2><span class="version">${VERSION}</span></header>${panels}</ha-card>`;
     }
 
-    _panel(state, index, locale, t, tz) {
+    _panel(state, index, locale, t, tz, currentValue) {
       const a = state?.attributes || {};
       const timestamp = a.felicity_bms_card === true ? pollDate(state.state, locale, tz) : null;
       const online = timestamp !== null && a.online === true;
       const voltage = online ? a.voltage : null;
+      const current = online && numeric(currentValue) ? currentValue : null;
       const soc = online && numeric(a.soc) && a.soc >= 0 && a.soc <= 100 ? a.soc : null;
       const cycles = online && Number.isInteger(a.cycles) && a.cycles >= 0 ? a.cycles : null;
       const serial = online && typeof a.serial_number === "string" && a.serial_number.trim()
@@ -234,6 +270,7 @@
       return `<section class="pack ${online?"":"offline"}" aria-label="${esc(t.battery)} ${address}">
         <div class="head"><h3>${esc(t.battery)} ${address}</h3><span class="status">${esc(online?t.online:t.offline)}</span></div>
         <div class="values"><span class="voltage">${decimal(voltage,3,locale)}<span class="unit">V</span></span>
+          <span class="current" aria-label="${esc(t.current)}" title="${esc(t.current)}">${decimal(current,1,locale)}<span class="unit">A</span></span>
           <span class="soc"><span class="metric-label">SOC</span>${decimal(soc,0,locale)} %</span></div>
         <div class="meter" role="meter" aria-label="SOC" aria-valuemin="0" aria-valuemax="100" ${soc===null?'aria-valuetext="—"':`aria-valuenow="${soc}"`}><div class="fill" style="width:${soc??0}%"></div></div>
         <div class="details">
@@ -395,6 +432,6 @@
   customElements.define(TAG,FelicityBmsCard);
   window.customCards = window.customCards || [];
   if (!window.customCards.some(card=>card.type===TAG)) window.customCards.push({
-    type:TAG, name:"Felicity BMS", description:"Two batteries, serial numbers, charge cycles, cell voltages, SOC, temperatures and last poll", preview:true,
+    type:TAG, name:"Felicity BMS", description:"Two batteries, serial numbers, charge cycles, cell voltages, current, SOC, temperatures and last poll", preview:true,
   });
 })();

@@ -38,7 +38,7 @@
 const card=document.querySelector('felicity-bms-card');
 function pack(address,serial_number,cycles,soc,cells,temperatures){
   return {state:'2026-12-17T12:21:10+02:00',attributes:{address,serial_number,cycles,soc,cells,temperatures,
-    voltage:cells.reduce((a,b)=>a+b,0),online:true,felicity_bms_card:true,gateway_id:'demo'}};
+    voltage:cells.reduce((a,b)=>a+b,0),current:address===1?-12.3:-10.5,online:true,felicity_bms_card:true,gateway_id:'demo'}};
 }
 const demo={language:'ru',config:{time_zone:'Europe/Kyiv'},states:{
   'sensor.a':pack(1,'001234567890123401',11,97,[3.314,3.308,3.309,3.311,3.313,3.317,3.318,3.310],[19,19.2,19.4,19]),

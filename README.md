@@ -1,6 +1,6 @@
 # Felicity BMS Card
 
-Картка Lovelace для інтеграції [Felicity BMS](https://github.com/tgps-robo/felicity_bms). Показує дві батареї одного шлюзу: напругу кожної з 8 комірок, напругу батареї, SOC, серійний номер, лічильник циклів заряджання, температури та час останнього успішного опитування.
+Картка Lovelace для інтеграції [Felicity BMS](https://github.com/tgps-robo/felicity_bms). Показує дві батареї одного шлюзу: напругу кожної з 8 комірок, напругу батареї, струм (А), SOC, серійний номер, лічильник циклів заряджання, температури та час останнього успішного опитування.
 
 Публікується окремим репозиторієм, тому картку можна оновлювати через Маркетплейс/HACS незалежно від інтеграції.
 
@@ -52,10 +52,12 @@ battery_1: sensor.your_first_last_poll   # необов'язково
 battery_2: sensor.your_second_last_poll  # необов'язково
 ```
 
-- `layout` — розташування двох панелей батарей: `horizontal` (типове) — поруч, `vertical` — одна під одною.
+- `layout` — розташування двох панелей батарей: `horizontal` (типове) — поруч, `vertical` — одна під одною. Розкладка застосовується незалежно від ширини картки; на вузькій панелі адаптується лише вміст кожної батареї (сітка може зменшити число стовпців, діаграма прокручується горизонтально).
 - `columns` — число стовпчиків у сітці комірок кожної батареї: `4` (типове, два рядки по 4), `2` (чотири рядки по 2), `1` (вісім рядків по 1).
 - `cell_bars` — замість сітки комірок показує напруги пропорційними стовпчиками відносно найнижчої та найвищої комірки пакета: **червоний** — найвища комірка, **синій** — найнижча, **фіолетовий** — інші. Коли напруги рівні, всі стовпчики однакової висоти й фіолетові. У цьому режимі `columns` не діє — стовпчиків завжди 8, по одному на комірку.
 - `battery_1`/`battery_2` — ручний вибір сенсорів, коли автовибір неоднозначний (кілька шлюзів).
+
+Струм відображається між напругою пакета та SOC з одним десятковим знаком і знаком зчитаного значення (А). Якщо атрибут `current` відсутній у знімку останнього опитування, картка знаходить сенсор струму інтеграції за ID пристрою кожної батареї, незалежно від назви сенсора. При невизначеному, недоступному або неоднозначному джерелі відображається «—», а справжній 0 — як 0,0 А. Напрямок і масштаб струму залежать від інтеграції; картка їх не переінтерпретує.
 
 Картка лише відображає телеметрію і не надсилає команд до BMS. До першої відповіді BMS панелі показують статус «Немає зв'язку» та прочерки; справжні нулі відображаються як нулі.
 
@@ -75,15 +77,17 @@ MIT.
 
 ## English
 
-A Lovelace card for the [Felicity BMS](https://github.com/tgps-robo/felicity_bms) integration. Shows two batteries of one gateway: all 8 cell voltages, pack voltage, SOC, serial number, charge-cycle counter, temperatures and the last successful poll time.
+A Lovelace card for the [Felicity BMS](https://github.com/tgps-robo/felicity_bms) integration. Shows two batteries of one gateway: all 8 cell voltages, pack voltage, current (A), SOC, serial number, charge-cycle counter, temperatures and the last successful poll time.
 
 It is published as a separate repository, so the card can be updated through the Home Assistant Marketplace / HACS independently from the integration.
 
 Open the card editor to change the title, battery layout, cell grid or bar chart, grid columns, and automatic or manual battery selection. Manual selection requires two different last-poll sensors. The loaded card version appears in the header. Existing YAML settings still work.
 
-- `layout: horizontal | vertical` — panel arrangement (side by side / stacked).
+- `layout: horizontal | vertical` — panel arrangement (side by side / stacked), honored at all card widths. Only the contents of a narrow panel adapt.
 - `columns: 1 | 2 | 4` — number of columns in each battery's cell grid.
 - `cell_bars: true` — render cell voltages as proportional columns relative to the lowest/highest cell: **red** — highest, **blue** — lowest, **purple** — the rest.
 - `battery_1` / `battery_2` — manual sensor selection when auto-discovery is ambiguous.
+
+Battery current is shown between pack voltage and SOC (one decimal place). The card uses the snapshot current attribute when available, or the current entity on the same Felicity BMS registry device. Missing or ambiguous readings show a dash. The reported sign is preserved.
 
 The card only displays telemetry; it never sends commands to the BMS. MIT.
