@@ -483,3 +483,20 @@ test("missing capacity displays dash rather than misleading zero",()=>{
   const html=render({"sensor.a":battery(1)}).shadowRoot.innerHTML;
   assert.match(html,/class="remaining"[^>]*>—<span class="unit">Ah<\\/span>/);
 });
+
+test("remaining charge is capacity times SOC and appears after current",()=>{
+  const a=battery(1);
+  a.attributes.current=12.5;
+  a.attributes.capacity_estimated=200;
+  const html=render({"sensor.a":a,"sensor.b":battery(2)}).shadowRoot.innerHTML;
+  const currentAt=html.indexOf('class="current"');
+  const remainingAt=html.indexOf('class="remaining"');
+  const socAt=html.indexOf('class="soc"');
+  assert.ok(currentAt>=0 && remainingAt>currentAt && socAt>remainingAt);
+  assert.match(html.slice(remainingAt),/150[.,]00/);
+  assert.match(html.slice(remainingAt),/Ah/);
+  assert.match(html,/grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
+  a.attributes.capacity_estimated=undefined;
+  const missing=render({"sensor.a":a,"sensor.b":battery(2)}).shadowRoot.innerHTML;
+  assert.match(missing.slice(missing.indexOf('class="remaining"')),/—/);
+});
