@@ -469,3 +469,17 @@ test("real Chromium: both layouts, five card widths and responsive width setting
   assert.equal(summary.cases,46);
   assert.deepEqual(summary.failures,[]);
 });
+
+test("remaining charge is next to current and shows two decimal places",()=>{
+  const a=battery(1);
+  a.attributes.current=-12.3;
+  a.attributes.capacity_estimated=200.01;
+  const html=render({"sensor.a":a}).shadowRoot.innerHTML;
+  assert.match(html,/class="remaining"[^>]*>150\\.01<span class="unit">Ah<\\/span>/);
+  assert.ok(html.indexOf('class="current"') < html.indexOf('class="remaining"'));
+  assert.ok(html.indexOf('class="remaining"') < html.indexOf('class="soc"'));
+});
+test("missing capacity displays dash rather than misleading zero",()=>{
+  const html=render({"sensor.a":battery(1)}).shadowRoot.innerHTML;
+  assert.match(html,/class="remaining"[^>]*>—<span class="unit">Ah<\\/span>/);
+});
