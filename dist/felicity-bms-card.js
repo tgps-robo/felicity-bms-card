@@ -2,7 +2,9 @@
 (() => {
   "use strict";
   const TAG = "felicity-bms-card";
-  const VERSION = "v1.0.10-alpha.4";
+  const VERSION = "v1.0.10-alpha.5";
+  const BAR_MAX_VOLTS = 4;
+  const DEFAULT_BAR_SCALE = "relative";
   if (customElements.get(TAG)) return;
 
   const dict = {
@@ -12,6 +14,7 @@
       multiple:"Multiple gateways detected. Specify battery_1 and battery_2 in the card configuration.",
       title:"Card title", width:"Card width (px)", widthAuto:"Automatic width", previewWidth:"Preview at reduced scale", widthHint:"Move the slider to set 300–2000 px. Wide previews are scaled to fit; dashboard width is limited by available space.", widthInvalid:"Choose a width between 300 and 2000 px.", layout:"Battery layout", horizontal:"Side by side", vertical:"Stacked",
       grid:"Grid", bars:"Bar chart", columns:"Grid columns",
+      scale:"Voltage scale", relative:"Relative", absolute:"Absolute", relativeLabel:"relative scale", volts:"V",
       source:"Battery selection", auto:"Automatic", manual:"Manual",
       hint:"Choose two different last-poll sensors. Both selections are applied together.",
       invalid:"Select two different Felicity BMS last-poll sensors.",
@@ -22,6 +25,7 @@
       multiple:"Обнаружено несколько шлюзов. Укажите battery_1 и battery_2 в настройках карточки.",
       title:"Заголовок карточки", width:"Ширина карточки (пиксели)", widthAuto:"Автоматическая ширина", previewWidth:"Предпросмотр в уменьшенном масштабе", widthHint:"Ползунок задаёт 300–2000 пикселей. Широкое превью масштабируется; на панели ширина ограничена свободным местом.", widthInvalid:"Выберите ширину от 300 до 2000 пикселей.", layout:"Расположение аккумуляторов", horizontal:"Рядом", vertical:"Друг под другом",
       grid:"Сетка", bars:"Диаграмма", columns:"Столбцы сетки",
+      scale:"Шкала напряжения", relative:"Относительная", absolute:"Абсолютная", relativeLabel:"относительная шкала", volts:"В",
       source:"Выбор аккумуляторов", auto:"Автоматически", manual:"Вручную",
       hint:"Выберите два разных датчика последнего успешного опроса. Оба применятся вместе.",
       invalid:"Укажите два разных датчика последнего опроса Felicity BMS.",
@@ -32,6 +36,7 @@
       multiple:"Виявлено кілька шлюзів. Вкажіть battery_1 і battery_2 у налаштуваннях картки.",
       title:"Заголовок картки", width:"Ширина картки (пікселі)", widthAuto:"Автоматична ширина", previewWidth:"Попередній перегляд у зменшеному масштабі", widthHint:"Повзунок задає 300–2000 пікселів. Широкий попередній перегляд масштабується; на панелі ширина обмежена вільним місцем.", widthInvalid:"Виберіть ширину від 300 до 2000 пікселів.", layout:"Розташування акумуляторів", horizontal:"Поруч", vertical:"Один під одним",
       grid:"Сітка", bars:"Діаграма", columns:"Стовпці сітки",
+      scale:"Шкала напруги", relative:"Відносна", absolute:"Абсолютна", relativeLabel:"відносна шкала", volts:"В",
       source:"Вибір акумуляторів", auto:"Автоматично", manual:"Вручну",
       hint:"Виберіть два різні датчики останнього успішного опитування. Обидва застосуються разом.",
       invalid:"Укажіть два різні датчики останнього опитування Felicity BMS.",
@@ -184,11 +189,8 @@
     .status::before { content:""; width:7px; height:7px; border-radius:100%; background:var(--success-color,#2a9d73); }
     .offline .status::before { background:var(--error-color,#d14d4d); }
     .values { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:8px; margin:13px 0 8px; }
-    .voltage { font-size:clamp(21px,4cqw,29px); font-weight:650; line-height:1.1; letter-spacing:-.03em; }
+    .voltage,.current,.soc { font-size:17px; font-weight:650; white-space:nowrap; max-width:100%; }
     .unit { font-size:12px; color:var(--secondary-text-color,#68717d); font-weight:500; margin-inline-start:3px; }
-    .current { font-size:17px; font-weight:650; white-space:nowrap; }
-    .voltage { white-space:nowrap; max-width:100%; }
-    .soc { font-size:17px; font-weight:650; white-space:nowrap; }
     .metric-label { font-size:10px; color:var(--secondary-text-color,#68717d); margin-inline-end:5px; font-weight:600; letter-spacing:.06em; }
     .meter { height:8px; border-radius:8px; background:var(--divider-color,#dce2e4); overflow:hidden; margin-bottom:13px; }
     .fill { height:100%; background:var(--success-color,#2a9d73); border-radius:8px; }
@@ -235,8 +237,7 @@
        Only the contents of each individual panel adapt to its own width. */
     @container (max-width: 270px) {
       .values { gap:5px 8px; }
-      .voltage { font-size:21px; }
-      .current,.soc { font-size:15px; }
+      .voltage,.current,.soc { font-size:15px; }
       .temp-grid { grid-template-columns:minmax(0,1fr); }
       .case { grid-template-columns:repeat(min(2,var(--case-cols,4)),minmax(0,1fr)); }
     }
@@ -344,7 +345,10 @@
       if (![1,2,4].includes(columns)) throw new Error("columns must be 1, 2 or 4.");
       const cellBars = useBars(config.cell_bars);
       const width = normalizeWidth(config.width);
-      this._config = {...config, layout, columns, cellBars, width};
+      const barScale = config.bar_scale ?? DEFAULT_BAR_SCALE;
+      if (!["relative","absolute"].includes(barScale))
+        throw new Error("bar_scale must be 'relative' or 'absolute'.");
+      this._config = {...config, layout, columns, cellBars, width, barScale};
       this._ids = []; this._addresses = []; this._signature = null; this._render();
       this._watchWidth();
     }
@@ -394,7 +398,8 @@
       const address = numeric(this._addresses[index]) ? this._addresses[index] : fallback;
       const cells = Array.from({length:8},(_,i) => online && Array.isArray(a.cells) ? a.cells[i] : null);
       const cfg = this._config;
-      // Proportional columns: relative scale, the lowest cell is the shortest bar.
+      const absolute = cfg.barScale === "absolute";
+      const scaleLabel = absolute ? `0–${BAR_MAX_VOLTS} ${t.volts}` : t.relativeLabel;
       const valid = cells.filter(numeric);
       const vmax = valid.length ? Math.max(...valid) : null;
       const vmin = valid.length ? Math.min(...valid) : null;
@@ -402,7 +407,9 @@
       const barsHtml = cells.map((v,i) => {
         let cls = "", height = 0;
         if (numeric(v)) {
-          height = span ? 50 + 50*(v - vmin)/span : 70;
+          // Absolute heights share a zero baseline. Colors always compare cells within this pack.
+          if (absolute) height = Math.min(100, Math.max(0, 100*v/BAR_MAX_VOLTS));
+          else height = span ? 50 + 50*(v - vmin)/span : 70;
           cls = span ? (v === vmax ? "max" : v === vmin ? "min" : "mid") : "mid";
           height = Math.round(height*100)/100;
         }
@@ -425,7 +432,7 @@
           <div><span>${esc(t.serial)}</span><strong>${esc(serial)}</strong></div>
           <div><span>${esc(t.cycles)}</span><strong>${decimal(cycles,0,locale)}</strong></div>
         </div>
-        <div class="section-label">${esc(t.cells)}</div>
+        <div class="section-label">${esc(t.cells)}${cfg.cellBars ? " · "+esc(scaleLabel) : ""}</div>
         ${cellsHtml}
         <div class="temps"><div class="section-label">${esc(t.temps)}</div><div class="temp-grid">${tempHtml}</div></div>
         <div class="poll"><span>${esc(t.poll)}</span><strong>${esc(timestamp || "—")}</strong></div>
@@ -511,6 +518,7 @@
       <p id="width-error" role="alert" hidden>${t.widthInvalid}</p>
       ${choices("layout",t.layout,[["horizontal",t.horizontal],["vertical",t.vertical]])}
       ${choices("cell_bars",t.cells,[["false",t.grid],["true",t.bars]])}
+      ${choices("bar_scale",t.scale,[["relative",t.relative],["absolute",t.absolute]])}
       ${choices("columns",t.columns,[[1,1],[2,2],[4,4]])}
       ${choices("source",t.source,[["auto",t.auto],["manual",t.manual]])}
       <div id="sensors">
@@ -535,7 +543,8 @@
       const root = this.shadowRoot;
       const values = {
         title:config.title ?? "", width:normalizeWidth(config.width) ?? this._lastWidth ?? 800, layout:config.layout ?? "horizontal", columns:config.columns ?? 4,
-        cell_bars:useBars(config.cell_bars), source:this._manual ? "manual" : "auto",
+        cell_bars:useBars(config.cell_bars), bar_scale:config.bar_scale ?? DEFAULT_BAR_SCALE,
+        source:this._manual ? "manual" : "auto",
         battery_1:this._pair[0], battery_2:this._pair[1],
       };
       const automatic = normalizeWidth(config.width)===null;
@@ -548,6 +557,7 @@
       }
       root.getElementById("width-value").textContent=automatic ? t.auto : values.width+" px";
       root.getElementById("columns").hidden = values.cell_bars;
+      root.getElementById("bar_scale").hidden = !values.cell_bars;
       root.getElementById("sensors").hidden = !this._manual;
       if (!this._manual) return;
       const options = Object.entries(this._hass?.states || {}).filter(isPoll).map(([id,state]) =>

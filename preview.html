@@ -48,7 +48,7 @@ const inputs=['a','b'].map(id=>document.getElementById(id));
 const dark=document.getElementById('dark');
 const editor=card.constructor.getConfigElement();
 document.querySelector('aside').append(editor);
-let config={type:'custom:felicity-bms-card'};
+let config={type:'custom:felicity-bms-card',cell_bars:true};
 editor.setConfig(config);
 editor.addEventListener('config-changed',event=>{
   config=event.detail.config;

@@ -67,7 +67,7 @@ function makeEditor(config={}) {
 test("version remains in the header without the provisional footer",()=>{
   for(const lang of ["ru","uk","en"]) {
     const html=render({}, {title:"My BMS"},lang).shadowRoot.innerHTML;
-    assert.match(html,/<header><h2>My BMS<\/h2><span class="version">v1\.0\.10-alpha\.4<\/span><\/header>/);
+    assert.match(html,/<header><h2>My BMS<\/h2><span class="version">v1\.0\.10-alpha\.5<\/span><\/header>/);
     assert.doesNotMatch(html,/class="note"|provisional|попередні|предварительные/);
   }
 });
@@ -92,6 +92,30 @@ test("visual editor preserves YAML, numeric columns, original grid choice and lo
   root.edit("title","");
   assert.ok(!("title" in changes.at(-1)));
 });
+test("voltage scale selector is localized, only visible for bars, and remembers the choice",()=>{
+  const {editor,root,changes}=makeEditor({columns:2});
+  const selected=()=>root.inputs.find(i=>i.name==="bar_scale" && i.checked).value;
+  assert.equal(root.getElementById("bar_scale").hidden,true);
+  root.edit("cell_bars","true");
+  assert.equal(root.getElementById("bar_scale").hidden,false);
+  assert.match(root.innerHTML,/Шкала напряжения.*Относительная.*Абсолютная/s);
+  assert.equal(selected(),"relative");
+  root.edit("bar_scale","absolute");
+  assert.deepEqual({...changes.at(-1)},{type:"custom:felicity-bms-card",columns:2,cell_bars:true,bar_scale:"absolute"});
+  root.edit("cell_bars","false");
+  assert.equal(root.getElementById("bar_scale").hidden,true);
+  assert.equal(root.getElementById("columns").hidden,false);
+  assert.doesNotMatch(render({},changes.at(-1)).shadowRoot.innerHTML,/0–4 V|class="bars"/);
+  root.edit("cell_bars","true");
+  editor.hass={language:"uk"};
+  assert.match(root.innerHTML,/Шкала напруги.*Відносна.*Абсолютна/s);
+  assert.equal(selected(),"absolute");
+  editor.hass={language:"en"};
+  assert.match(root.innerHTML,/Voltage scale.*Relative.*Absolute/s);
+  root.edit("bar_scale","relative");
+  assert.equal(changes.at(-1).bar_scale,"relative");
+});
+
 test("manual selection sends only complete distinct pairs, then clears both IDs in automatic mode",()=>{
   const {editor,root,changes}=makeEditor();
   assert.equal(root.getElementById("sensors").hidden,true);
@@ -266,6 +290,40 @@ test("vertical layout, cell columns and proportional bars",()=>{
   assert.match(html,/bar-fill mid" style="height:92\.31%"/);
   assert.doesNotMatch(html,/class="case"|class="cell"|class="terminal-row"/);
   assert.match(html,/Red — highest cell/);
+});
+
+test("absolute bars share a zero-based scale across packs and preserve per-pack colors",()=>{
+  const a=battery(1), b=battery(2);
+  a.attributes.cells=[3.2,3.6,3.4,3.4,3.4,3.4,3.4,3.4];
+  b.attributes.cells=[3.2,3,3,3,3,3,3,3];
+  const card=render({"sensor.a":a,"sensor.b":b},{cell_bars:true},"ru");
+  const original=card.shadowRoot.innerHTML;
+  card.setConfig({cell_bars:true,bar_scale:"absolute"});
+  const html=card.shadowRoot.innerHTML;
+  assert.equal((html.match(/Напряжение ячеек · 0–4 В/g)||[]).length,2);
+  assert.match(html,/bar-fill min" style="height:80%"/);
+  assert.match(html,/bar-fill max" style="height:80%"/);
+  assert.match(html,/bar-fill max" style="height:90%"/);
+  assert.equal((html.match(/class="bar-value">3,200/g)||[]).length,2);
+  card.setConfig({cell_bars:true,bar_scale:"relative"});
+  assert.equal(card.shadowRoot.innerHTML,original);
+});
+
+test("absolute bars handle equal voltages, missing data and values outside the display range",()=>{
+  const a=battery(1), b=battery(2,false);
+  a.attributes.cells=Array(8).fill(3.3);
+  const config={cell_bars:true,bar_scale:"absolute"};
+  const states={"sensor.a":a,"sensor.b":b};
+  let html=render(states,config).shadowRoot.innerHTML;
+  assert.equal((html.match(/bar-fill mid" style="height:82\.5%"/g)||[]).length,8);
+  assert.equal((html.match(/bar-fill" style="height:0%"/g)||[]).length,8);
+  a.attributes.cells=[null,0,4.2,NaN,3.3,3.3,3.3,3.3];
+  html=render(states,config).shadowRoot.innerHTML;
+  assert.match(html,/bar-fill max" style="height:100%".*class="bar-value">4\.200/s);
+  assert.match(html,/bar-fill min" style="height:0%".*class="bar-value">0\.000/s);
+  assert.equal((html.match(/class="bar-value">—/g)||[]).length,10);
+  assert.doesNotMatch(html,/NaN|undefined/);
+  assert.throws(()=>render(states,{cell_bars:true,bar_scale:"invalid"}),/bar_scale/);
 });
 
 test("grid mode honors the columns option and defaults",()=>{
