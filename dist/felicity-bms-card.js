@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   const TAG = "felicity-bms-card";
-  const VERSION = "v1.0.10-alpha.6";
+  const VERSION = "v1.0.10-alpha.7";
   const BAR_MAX_VOLTS = 4;
   const DEFAULT_BAR_SCALE = "relative";
   if (customElements.get(TAG)) return;
@@ -257,12 +257,18 @@
     /* The selected panel arrangement is authoritative at every width.
        Only the contents of each individual panel adapt to its own width. */
     @container (max-width: 270px) {
-      .values { gap:3px; }
+      .values { grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px 3px; }
+      .voltage { grid-area:1 / 1; }
+      .soc { grid-area:1 / 2; }
+      .current { grid-area:2 / 1; }
+      .remaining { grid-area:2 / 2; }
       .voltage,.current,.remaining,.soc { font-size:12px; }
       .temp-grid { grid-template-columns:minmax(0,1fr); }
       .case { grid-template-columns:repeat(min(2,var(--case-cols,4)),minmax(0,1fr)); }
     }
     @container (max-width: 150px) {
+      .values .unit,.values .metric-label { display:block; margin:0; }
+      .values .voltage,.values .current,.values .remaining,.values .soc { overflow-wrap:anywhere; white-space:normal; }
       .case { grid-template-columns:minmax(0,1fr); }
     }
     @container (max-width: 360px) { .pack { padding:9px; } }
