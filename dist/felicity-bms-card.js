@@ -2,13 +2,13 @@
 (() => {
   "use strict";
   const TAG = "felicity-bms-card";
-  const VERSION = "v1.0.10-alpha.5";
+  const VERSION = "v1.0.10-alpha.6";
   const BAR_MAX_VOLTS = 4;
   const DEFAULT_BAR_SCALE = "relative";
   if (customElements.get(TAG)) return;
 
   const dict = {
-    en: {battery:"Battery", current:"Battery current", serial:"Serial number", online:"Online", offline:"Offline", cells:"Cell voltages",
+    en: {battery:"Battery", remaining:"Remaining charge", current:"Battery current", serial:"Serial number", online:"Online", offline:"Offline", cells:"Cell voltages",
       cycles:"Charge cycles", temps:"Temperature sensors", poll:"Last successful poll",
       empty:"No temperature channels",
       multiple:"Multiple gateways detected. Specify battery_1 and battery_2 in the card configuration.",
@@ -19,7 +19,7 @@
       hint:"Choose two different last-poll sensors. Both selections are applied together.",
       invalid:"Select two different Felicity BMS last-poll sensors.",
       legend:"Red — highest cell, blue — lowest, purple — the rest"},
-    ru: {battery:"Аккумулятор", current:"Ток аккумулятора", serial:"Серийный номер", online:"На связи", offline:"Нет связи", cells:"Напряжение ячеек",
+    ru: {battery:"Аккумулятор", remaining:"Остаток заряда", current:"Ток аккумулятора", serial:"Серийный номер", online:"На связи", offline:"Нет связи", cells:"Напряжение ячеек",
       cycles:"Циклы зарядки", temps:"Датчики температуры", poll:"Последний успешный опрос",
       empty:"Нет температурных каналов",
       multiple:"Обнаружено несколько шлюзов. Укажите battery_1 и battery_2 в настройках карточки.",
@@ -30,7 +30,7 @@
       hint:"Выберите два разных датчика последнего успешного опроса. Оба применятся вместе.",
       invalid:"Укажите два разных датчика последнего опроса Felicity BMS.",
       legend:"Красный — самая высокая ячейка, синий — самая низкая, фиолетовый — остальные"},
-    uk: {battery:"Акумулятор", current:"Струм акумулятора", serial:"Серійний номер", online:"На зв’язку", offline:"Немає зв’язку", cells:"Напруга комірок",
+    uk: {battery:"Акумулятор", remaining:"Залишок заряду", current:"Струм акумулятора", serial:"Серійний номер", online:"На зв’язку", offline:"Немає зв’язку", cells:"Напруга комірок",
       cycles:"Цикли заряджання", temps:"Датчики температури", poll:"Останнє успішне опитування",
       empty:"Немає температурних каналів",
       multiple:"Виявлено кілька шлюзів. Вкажіть battery_1 і battery_2 у налаштуваннях картки.",
@@ -140,6 +140,27 @@
     return numeric(value) && numeric(factor) && numeric(value * factor) ? value * factor : null;
   }
 
+  // Prefer the live poll snapshot; older integrations can expose the same
+  // confirmed capacity through a separate entity on this battery's device.
+  function batteryCapacity(hass, pollId, pollState) {
+    const attrs = pollState?.attributes;
+    if (attrs?.felicity_bms_card !== true || attrs.online !== true) return null;
+    if (Object.hasOwn(attrs, "capacity_estimated"))
+      return numeric(attrs.capacity_estimated) && attrs.capacity_estimated >= 0
+        ? attrs.capacity_estimated : null;
+    const device = hass.entities?.[pollId]?.device_id;
+    if (!device) return null;
+    const candidates = Object.entries(hass.entities).filter(([id, entry]) =>
+      id.startsWith("sensor.") && entry?.device_id === device &&
+      entry.platform === "felicity_bms" && entry.translation_key === "capacity_estimated");
+    if (candidates.length !== 1) return null;
+    const sensor = hass.states?.[candidates[0][0]];
+    if (!sensor || ["unknown","unavailable"].includes(sensor.state)) return null;
+    const value = Number(sensor.state);
+    return numeric(value) && value >= 0 &&
+      sensor.attributes?.unit_of_measurement === "Ah" ? value : null;
+  }
+
   function resolve(hass, config, known) {
     const states = hass.states || {};
     if (config.battery_1 || config.battery_2) {
@@ -188,8 +209,8 @@
     .status { display:inline-flex; align-items:center; gap:5px; font-size:11px; color:var(--secondary-text-color,#68717d); white-space:nowrap; }
     .status::before { content:""; width:7px; height:7px; border-radius:100%; background:var(--success-color,#2a9d73); }
     .offline .status::before { background:var(--error-color,#d14d4d); }
-    .values { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:8px; margin:13px 0 8px; }
-    .voltage,.current,.soc { font-size:17px; font-weight:650; white-space:nowrap; max-width:100%; }
+    .values { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:baseline; gap:5px; text-align:center; margin:13px 0 8px; }
+    .voltage,.current,.remaining,.soc { font-size:clamp(12px,2.8cqw,17px); font-weight:650; white-space:nowrap; min-width:0; }
     .unit { font-size:12px; color:var(--secondary-text-color,#68717d); font-weight:500; margin-inline-start:3px; }
     .metric-label { font-size:10px; color:var(--secondary-text-color,#68717d); margin-inline-end:5px; font-weight:600; letter-spacing:.06em; }
     .meter { height:8px; border-radius:8px; background:var(--divider-color,#dce2e4); overflow:hidden; margin-bottom:13px; }
@@ -236,8 +257,8 @@
     /* The selected panel arrangement is authoritative at every width.
        Only the contents of each individual panel adapt to its own width. */
     @container (max-width: 270px) {
-      .values { gap:5px 8px; }
-      .voltage,.current,.soc { font-size:15px; }
+      .values { gap:3px; }
+      .voltage,.current,.remaining,.soc { font-size:12px; }
       .temp-grid { grid-template-columns:minmax(0,1fr); }
       .case { grid-template-columns:repeat(min(2,var(--case-cols,4)),minmax(0,1fr)); }
     }
@@ -371,25 +392,27 @@
         this._ids = ids;
       }
       const currents = objects.map((state,i) => batteryCurrent(hass,ids[i],state));
+      const capacities = objects.map((state,i) => batteryCapacity(hass,ids[i],state));
       const title = config.title || "Felicity BMS";
-      const signature = JSON.stringify([title,locale,hass.config?.time_zone,result,currents,objects.map(s =>
+      const signature = JSON.stringify([title,locale,hass.config?.time_zone,result,currents,capacities,objects.map(s =>
         s ? [s.state,s.attributes] : null)]);
       if (signature === this._signature) return;
       this._signature = signature;
       const gridClass = config.layout === "vertical" ? "grid vertical" : "grid";
       const panels = result.error ? `<p class="message">${esc(t[result.error])}</p>`
-        : `<div class="${gridClass}">${[0,1].map(i=>this._panel(objects[i],i,locale,t,hass.config?.time_zone,currents[i])).join("")}</div>`;
+        : `<div class="${gridClass}">${[0,1].map(i=>this._panel(objects[i],i,locale,t,hass.config?.time_zone,currents[i],capacities[i])).join("")}</div>`;
       this.shadowRoot.innerHTML = `<style>${css}</style><ha-card style="--felicity-requested-width:${config.width ? config.width+"px" : "100%"}">
         <header><h2>${esc(title)}</h2><span class="version">${VERSION}</span></header>${panels}</ha-card><p class="preview-scale">${t.previewWidth} · ${config.width ?? ""} px</p>`;
     }
 
-    _panel(state, index, locale, t, tz, currentValue) {
+    _panel(state, index, locale, t, tz, currentValue, capacityValue) {
       const a = state?.attributes || {};
       const timestamp = a.felicity_bms_card === true ? pollDate(state.state, locale, tz) : null;
       const online = timestamp !== null && a.online === true;
       const voltage = online ? a.voltage : null;
       const current = online && numeric(currentValue) ? currentValue : null;
       const soc = online && numeric(a.soc) && a.soc >= 0 && a.soc <= 100 ? a.soc : null;
+      const remaining = soc !== null && numeric(capacityValue) && capacityValue >= 0 ? capacityValue * soc / 100 : null;
       const cycles = online && Number.isInteger(a.cycles) && a.cycles >= 0 ? a.cycles : null;
       const serial = online && typeof a.serial_number === "string" && a.serial_number.trim()
         ? a.serial_number.trim() : "—";
@@ -426,6 +449,7 @@
         <div class="head"><h3>${esc(t.battery)} ${address}</h3><span class="status">${esc(online?t.online:t.offline)}</span></div>
         <div class="values"><span class="voltage">${decimal(voltage,3,locale)}<span class="unit">V</span></span>
           <span class="current" aria-label="${esc(t.current)}" title="${esc(t.current)}">${decimal(current,1,locale)}<span class="unit">A</span></span>
+          <span class="remaining" aria-label="${esc(t.remaining)}" title="${esc(t.remaining)}">${decimal(remaining,2,locale)}<span class="unit">Ah</span></span>
           <span class="soc"><span class="metric-label">SOC</span>${decimal(soc,0,locale)} %</span></div>
         <div class="meter" role="meter" aria-label="SOC" aria-valuemin="0" aria-valuemax="100" ${soc===null?'aria-valuetext="—"':`aria-valuenow="${soc}"`}><div class="fill" style="width:${soc??0}%"></div></div>
         <div class="details">
