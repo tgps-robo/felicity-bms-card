@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   const TAG = "felicity-bms-card";
-  const VERSION = "v1.0.10-alpha.7";
+  const VERSION = "v1.0.11";
   const BAR_MAX_VOLTS = 4;
   const DEFAULT_BAR_SCALE = "relative";
   if (customElements.get(TAG)) return;

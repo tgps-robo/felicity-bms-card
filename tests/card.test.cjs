@@ -67,7 +67,7 @@ function makeEditor(config={}) {
 test("version remains in the header without the provisional footer",()=>{
   for(const lang of ["ru","uk","en"]) {
     const html=render({}, {title:"My BMS"},lang).shadowRoot.innerHTML;
-    assert.match(html,/<header><h2>My BMS<\/h2><span class="version">v1\.0\.10-alpha\.7<\/span><\/header>/);
+    assert.match(html,/<header><h2>My BMS<\/h2><span class="version">v1\.0\.11<\/span><\/header>/);
     assert.doesNotMatch(html,/class="note"|provisional|попередні|предварительные/);
   }
 });
