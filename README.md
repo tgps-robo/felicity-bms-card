@@ -1,6 +1,6 @@
 # Felicity BMS Card
 
-Картка Lovelace для інтеграції [Felicity BMS](https://github.com/tgps-robo/felicity_bms). Показує дві батареї одного шлюзу: напругу кожної з 8 комірок, напругу батареї, струм (А), SOC, серійний номер, лічильник циклів заряджання, температури та час останнього успішного опитування.
+Картка Lovelace для інтеграції [Felicity BMS](https://github.com/tgps-robo/felicity_bms). Показує дві батареї одного шлюзу: напругу кожної з 8 комірок, напругу батареї, струм (А), розрахунковий залишок заряду (А·год), SOC, серійний номер, лічильник циклів заряджання, температури та час останнього успішного опитування.
 
 Публікується окремим репозиторієм, тому картку можна оновлювати через Маркетплейс/HACS незалежно від інтеграції.
 
@@ -99,3 +99,7 @@ Open the card editor to change the title, battery layout, cell grid or bar chart
 Battery current is shown between pack voltage and SOC (one decimal place). The card uses the snapshot current attribute when available, or the current entity on the same Felicity BMS registry device. Missing or ambiguous readings show a dash. The reported sign is preserved.
 
 The card only displays telemetry; it never sends commands to the BMS. MIT.
+
+## Розрахунковий залишок заряду
+
+У рядку показників праворуч від струму відображається **залишок = підтверджена повна ємність × SOC / 100** у А·год з двома десятковими знаками. Чотири значення (напруга, струм, залишок, SOC) розташовані рівномірно. Джерело ємності: атрибут `capacity_estimated` у сенсорі останнього опитування або сумісна сутність того самого пристрою. Якщо значення недоступне, відображається «—».
